@@ -24,6 +24,7 @@ import {
   Info,
   ArrowLeft,
   Trash2,
+  Pencil,
 } from "lucide-react";
 import {
   detectBackend,
@@ -68,6 +69,8 @@ interface ChatMessage {
   error?: string;
   isExecuting?: boolean;
   isPlanning?: boolean;
+  isRevising?: boolean;
+  revisionInput?: string;
 }
 
 // ─── PDF Page Count Helper ────────────────────────────────────────────────────
@@ -800,6 +803,86 @@ export const AiAssistant = ({
       });
     } catch (err) {
       updateMessage(planMsgId, {
+        isPlanning: false,
+        error: `Unexpected error: ${(err as Error).message}`,
+      });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleRevisePlan = async (msgId: string) => {
+    const msg = messages.find((m) => m.id === msgId);
+    if (!msg?.revisionInput?.trim()) return;
+
+    const correctionText = msg.revisionInput.trim();
+    setIsProcessing(true);
+
+    // Clear revision state and show replanning
+    updateMessage(msgId, {
+      isRevising: false,
+      revisionInput: "",
+      isPlanning: true,
+      actions: undefined,
+      stepStatuses: undefined,
+      outputs: undefined,
+      error: undefined,
+      content: "",
+    });
+
+    try {
+      const fileContext: FileContext[] = uploadedFiles.map((f) => ({
+        label: f.label,
+        filename: f.file.name,
+        pageCount: f.pageCount,
+      }));
+
+      // Build a correction prompt that includes the original request and the correction
+      const originalUserMsg = [...messages]
+        .reverse()
+        .find((m) => m.role === "user")?.content ?? "";
+      const correctionPrompt = `Original request: ${originalUserMsg}\n\nRevision: ${correctionText}`;
+
+      let actions: AiAction[];
+      try {
+        actions = await runInference(
+          correctionPrompt,
+          fileContext,
+          effectiveBackend,
+          (progress) => setWebLLMProgress(progress)
+        );
+        setWebLLMProgress(null);
+      } catch (inferErr) {
+        updateMessage(msgId, {
+          isPlanning: false,
+          error: `AI revision failed: ${(inferErr as Error).message}`,
+        });
+        setIsProcessing(false);
+        return;
+      }
+
+      if (!actions || actions.length === 0) {
+        updateMessage(msgId, {
+          isPlanning: false,
+          error: "The AI couldn't understand the revision. Please try again.",
+        });
+        setIsProcessing(false);
+        return;
+      }
+
+      updateMessage(msgId, {
+        isPlanning: false,
+        content: `Here's my revised plan (${actions.length} step${actions.length !== 1 ? "s" : ""}):`,
+        actions,
+        stepStatuses: actions.map((_, i) => ({
+          step: i + 1,
+          total: actions.length,
+          message: describeAction(actions[i]),
+          status: "pending" as const,
+        })),
+      });
+    } catch (err) {
+      updateMessage(msgId, {
         isPlanning: false,
         error: `Unexpected error: ${(err as Error).message}`,
       });
@@ -1770,34 +1853,134 @@ export const AiAssistant = ({
                             ))}
                           </div>
 
-                          {/* Execute / Cancel buttons (before execution) */}
+                          {/* Execute / Edit Plan buttons (before execution) */}
                           {!msg.isExecuting && !msg.outputs && (
-                            <div style={{ display: "flex", gap: "8px" }}>
-                              <button
-                                id={`ai-execute-${msg.id}`}
-                                onClick={() => handleExecutePlan(msg.id)}
-                                disabled={isProcessing}
-                                style={{
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: "7px",
-                                  padding: "10px 20px",
-                                  borderRadius: "8px",
-                                  background: isProcessing
-                                    ? "rgba(255,122,0,0.3)"
-                                    : "linear-gradient(135deg, #FF7A00, #FF9A00)",
-                                  border: "none",
-                                  color: "#000",
-                                  fontSize: "12px",
-                                  fontWeight: 700,
-                                  fontFamily: "var(--font-mono), monospace",
-                                  cursor: isProcessing ? "not-allowed" : "pointer",
-                                  transition: "all 0.15s ease",
-                                }}
-                              >
-                                <Play style={{ width: 12, height: 12 }} />
-                                Execute Plan
-                              </button>
+                            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                              <div style={{ display: "flex", gap: "8px" }}>
+                                <button
+                                  id={`ai-execute-${msg.id}`}
+                                  onClick={() => handleExecutePlan(msg.id)}
+                                  disabled={isProcessing}
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "7px",
+                                    padding: "10px 20px",
+                                    borderRadius: "8px",
+                                    background: isProcessing
+                                      ? "rgba(255,122,0,0.3)"
+                                      : "linear-gradient(135deg, #FF7A00, #FF9A00)",
+                                    border: "none",
+                                    color: "#000",
+                                    fontSize: "12px",
+                                    fontWeight: 700,
+                                    fontFamily: "var(--font-mono), monospace",
+                                    cursor: isProcessing ? "not-allowed" : "pointer",
+                                    transition: "all 0.15s ease",
+                                  }}
+                                >
+                                  <Play style={{ width: 12, height: 12 }} />
+                                  Execute Plan
+                                </button>
+
+                                <button
+                                  id={`ai-edit-plan-${msg.id}`}
+                                  onClick={() => updateMessage(msg.id, { isRevising: !msg.isRevising })}
+                                  disabled={isProcessing}
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "7px",
+                                    padding: "10px 14px",
+                                    borderRadius: "8px",
+                                    background: msg.isRevising
+                                      ? "rgba(99,102,241,0.12)"
+                                      : "rgba(255,255,255,0.05)",
+                                    border: msg.isRevising
+                                      ? "1px solid rgba(99,102,241,0.4)"
+                                      : "1px solid rgba(255,255,255,0.08)",
+                                    color: msg.isRevising ? "#818cf8" : "#8E8E93",
+                                    fontSize: "12px",
+                                    fontWeight: 600,
+                                    fontFamily: "var(--font-mono), monospace",
+                                    cursor: isProcessing ? "not-allowed" : "pointer",
+                                    transition: "all 0.15s ease",
+                                  }}
+                                >
+                                  <Pencil style={{ width: 11, height: 11 }} />
+                                  {msg.isRevising ? "Cancel Edit" : "Edit Plan"}
+                                </button>
+                              </div>
+
+                              {/* Inline revision prompt */}
+                              {msg.isRevising && (
+                                <div
+                                  style={{
+                                    padding: "12px",
+                                    borderRadius: "10px",
+                                    background: "rgba(99,102,241,0.05)",
+                                    border: "1px solid rgba(99,102,241,0.2)",
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: "8px",
+                                  }}
+                                >
+                                  <div style={{ fontSize: "10px", color: "#818cf8", fontFamily: "var(--font-mono), monospace", textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                                    Describe your correction
+                                  </div>
+                                  <textarea
+                                    placeholder="e.g. Actually also rotate PDF 3 by 90 degrees…"
+                                    value={msg.revisionInput ?? ""}
+                                    onChange={(e) => updateMessage(msg.id, { revisionInput: e.target.value })}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        handleRevisePlan(msg.id);
+                                      }
+                                    }}
+                                    rows={2}
+                                    style={{
+                                      width: "100%",
+                                      background: "rgba(255,255,255,0.03)",
+                                      border: "1px solid rgba(99,102,241,0.25)",
+                                      borderRadius: "7px",
+                                      padding: "8px 10px",
+                                      color: "#fff",
+                                      fontSize: "12px",
+                                      fontFamily: "var(--font-mono), monospace",
+                                      resize: "none",
+                                      outline: "none",
+                                      lineHeight: 1.5,
+                                      boxSizing: "border-box",
+                                    }}
+                                  />
+                                  <button
+                                    onClick={() => handleRevisePlan(msg.id)}
+                                    disabled={isProcessing || !msg.revisionInput?.trim()}
+                                    style={{
+                                      alignSelf: "flex-end",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: "6px",
+                                      padding: "8px 16px",
+                                      borderRadius: "7px",
+                                      background: (isProcessing || !msg.revisionInput?.trim())
+                                        ? "rgba(99,102,241,0.25)"
+                                        : "rgba(99,102,241,0.85)",
+                                      border: "none",
+                                      color: "#fff",
+                                      fontSize: "11px",
+                                      fontWeight: 700,
+                                      fontFamily: "var(--font-mono), monospace",
+                                      cursor: (isProcessing || !msg.revisionInput?.trim()) ? "not-allowed" : "pointer",
+                                      transition: "all 0.15s ease",
+                                    }}
+                                  >
+                                    <RotateCcw style={{ width: 11, height: 11 }} />
+                                    Revise Plan
+                                  </button>
+                                </div>
+                              )}
                             </div>
                           )}
 

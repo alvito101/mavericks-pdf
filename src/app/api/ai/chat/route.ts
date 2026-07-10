@@ -40,12 +40,18 @@ Rules:
 - Pages are 1-indexed.
 - If a step modifies a file, subsequent steps using the same label operate on the modified version.
 - For merge, list all target PDF labels in the desired order in the target array.
+- SPLIT COVERAGE RULE: When splitting, ranges MUST cover every single page from 1 to the file's total page count. Never stop early. If a file has 6 pages and the user wants 2-page parts, ranges must be "1-2, 3-4, 5-6" — NOT "1-2, 3-4".
 - Output ONLY the JSON array. Do not wrap in markdown code blocks.
 
 Example output for "Remove pages 4,5,6 from PDF 3 then merge PDF 1, PDF 2, and PDF 3":
 [
   { "operation": "removePages", "target": "PDF 3", "params": { "pages": "4,5,6" } },
   { "operation": "merge", "target": ["PDF 1", "PDF 2", "PDF 3"], "params": {} }
+]
+
+Split example — splitting a 6-page PDF into 2-page parts:
+[
+  { "operation": "split", "target": "PDF 1", "params": { "ranges": "1-2, 3-4, 5-6" } }
 ]`;
 }
 

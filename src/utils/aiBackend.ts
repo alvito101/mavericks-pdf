@@ -63,28 +63,36 @@ function buildSystemPrompt(files: FileContext[]): string {
 The user has the following PDF files loaded:
 ${fileList}
 
-IMPORTANT: You must respond ONLY with a valid JSON array. No explanation, no markdown, no text before or after.
-Each element is an action object with this shape:
+IMPORTANT: You must respond ONLY with a valid JSON array. No explanation, no markdown, no text before or after the JSON.
+Each element is an action object with this exact shape:
   { "operation": string, "target": string | string[], "params": object }
 
 Supported operations and their params:
-- merge       → target: array of PDF labels, params: {}
-- split       → target: single label, params: { ranges: "1-3, 5, 7-9" }
-- removePages → target: single label, params: { pages: "4,5,6" }
-- extractPages→ target: single label, params: { pages: "1,3,5" }
-- rotate      → target: single label, params: { angle: 90, pages: "all" }
+- merge        → target: array of PDF labels e.g. ["PDF 1","PDF 2"], params: {}
+- split        → target: single label e.g. "PDF 1", params: { ranges: "1-3, 5, 7-9" }
+- removePages  → target: single label, params: { pages: "4,5,6" }
+- extractPages → target: single label, params: { pages: "1,3,5" }
+- rotate       → target: single label, params: { angle: 90, pages: "all" }
 - addPageNumbers → target: single label, params: { position: "bottom-center", startNumber: 1 }
-- addWatermark→ target: single label, params: { text: "CONFIDENTIAL", opacity: 0.3 }
-- cropPDF     → target: single label, params: { top: 10, bottom: 10, left: 10, right: 10 }
+- addWatermark → target: single label, params: { text: "DRAFT", opacity: 0.3 }
+- cropPDF      → target: single label, params: { top: 10, bottom: 10, left: 10, right: 10 }
 
 Rules:
-- If a step modifies a file, subsequent steps using the same label use the modified version.
 - Pages are 1-indexed.
-- For merge, list all target PDF labels in order in the target array.
-- Output ONLY the JSON array. Example:
+- If a step modifies a file, subsequent steps using the same label operate on the modified version.
+- For merge, list all target PDF labels in the desired order in the target array.
+- SPLIT COVERAGE RULE: When splitting, ranges MUST cover every single page from 1 to the file's total page count. Never stop early. If a file has 6 pages and the user wants 2-page parts, ranges must be "1-2, 3-4, 5-6" — NOT "1-2, 3-4".
+- Output ONLY the JSON array. Do not wrap in markdown code blocks.
+
+Example output for "Remove pages 4,5,6 from PDF 3 then merge PDF 1, PDF 2, and PDF 3":
 [
-  { "operation": "removePages", "target": "PDF 2", "params": { "pages": "4,5,6" } },
+  { "operation": "removePages", "target": "PDF 3", "params": { "pages": "4,5,6" } },
   { "operation": "merge", "target": ["PDF 1", "PDF 2", "PDF 3"], "params": {} }
+]
+
+Split example — splitting a 6-page PDF into 2-page parts:
+[
+  { "operation": "split", "target": "PDF 1", "params": { "ranges": "1-2, 3-4, 5-6" } }
 ]`;
 }
 

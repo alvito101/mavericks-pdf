@@ -159,7 +159,55 @@ async function executeStep(
 
     case "split": {
       const file = resolveFile(target as string, registry);
-      const ranges = String(params.ranges ?? "1");
+      const rawRanges = String(params.ranges ?? "1");
+
+      // Safety net: if the model stopped short of the last page (e.g. gave
+      // "1-2, 3-4" for a 6-page file), read the actual page count and
+      // extend the ranges to cover every remaining page automatically.
+      const ranges = await (async () => {
+        try {
+          const { PDFDocument } = await import("pdf-lib");
+          const buf = await file.arrayBuffer();
+          const pdfDoc = await PDFDocument.load(buf, { ignoreEncryption: true });
+          const totalPages = pdfDoc.getPageCount();
+
+          // Parse the ranges the model gave us
+          const parsedRanges: Array<[number, number]> = rawRanges
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((r) => {
+              const m = r.match(/^(\d+)(?:-(\d+))?$/);
+              if (!m) return null;
+              const start = parseInt(m[1], 10);
+              const end = m[2] ? parseInt(m[2], 10) : start;
+              return [start, end] as [number, number];
+            })
+            .filter(Boolean) as Array<[number, number]>;
+
+          if (parsedRanges.length === 0) return rawRanges;
+
+          const lastEnd = parsedRanges[parsedRanges.length - 1][1];
+          if (lastEnd >= totalPages) return rawRanges; // already covers everything
+
+          // Infer chunk size from the first range and fill in missing chunks
+          const chunkSize = parsedRanges[0][1] - parsedRanges[0][0] + 1;
+          const extended = [...parsedRanges];
+          let nextStart = lastEnd + 1;
+          while (nextStart <= totalPages) {
+            const nextEnd = Math.min(nextStart + chunkSize - 1, totalPages);
+            extended.push([nextStart, nextEnd]);
+            nextStart = nextEnd + 1;
+          }
+
+          return extended
+            .map(([s, e]) => (s === e ? `${s}` : `${s}-${e}`))
+            .join(", ");
+        } catch {
+          return rawRanges; // fall back silently on any parse error
+        }
+      })();
+
       const parts = await splitPDF(file, ranges);
       return parts.map((p) => ({ name: p.name, bytes: p.bytes }));
     }
