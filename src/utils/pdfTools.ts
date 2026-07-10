@@ -1,4 +1,8 @@
 import { PDFDocument, rgb, degrees, StandardFonts, PDFName } from "pdf-lib";
+// @ts-ignore
+import { encryptPDF } from "@pdfsmaller/pdf-encrypt-lite";
+// @ts-ignore
+import { decryptPDF } from "@pdfsmaller/pdf-decrypt";
 
 // Helper to convert hexadecimal color to rgb color values
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -378,12 +382,25 @@ export async function imagesToPDF(
 
 // 10. Unlock Password-Protected PDF
 export async function unlockPDF(file: File, passwordStr: string): Promise<Uint8Array> {
-  const buffer = await file.arrayBuffer();
-  // Pass password to the decryptor
-  const pdf = await PDFDocument.load(buffer, { password: passwordStr } as any);
-  
-  // Re-save without password protection
-  return await pdf.save();
+  try {
+    const buffer = await file.arrayBuffer();
+    const decryptedBytes = await decryptPDF(new Uint8Array(buffer), passwordStr);
+    return decryptedBytes;
+  } catch (err: any) {
+    const msg = err.message || "";
+    if (
+      msg.includes("password") ||
+      msg.includes("decrypt") ||
+      msg.includes("encrypted") ||
+      msg.includes("authenticate") ||
+      msg.includes("incorrect") ||
+      msg.includes("invalid") ||
+      msg.includes("fail")
+    ) {
+      throw new Error("Invalid password. Please enter the correct password to unlock this PDF.");
+    }
+    throw err;
+  }
 }
 
 // 11. PDF to Text
@@ -456,7 +473,13 @@ export async function pdfToImages(file: File): Promise<string[]> {
       imageUrls.push(canvas.toDataURL("image/jpeg"));
     }
   }
-
   return imageUrls;
 }
 
+// 13. Protect PDF with password
+export async function protectPDF(file: File, passwordStr: string): Promise<Uint8Array> {
+  const buffer = await file.arrayBuffer();
+  // Encrypt the PDF bytes using @pdfsmaller/pdf-encrypt-lite
+  const encryptedBytes = await encryptPDF(new Uint8Array(buffer), passwordStr);
+  return encryptedBytes;
+}

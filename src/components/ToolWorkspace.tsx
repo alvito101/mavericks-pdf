@@ -324,6 +324,20 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
     initialBottom: number;
   } | null>(null);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [isPdfLocked, setIsPdfLocked] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+
+  const showNotification = (message: string, type: "success" | "error" = "error") => {
+    setToast({ message, type });
+  };
+
+  useEffect(() => {
+    if (toast) {
+      const timer = setTimeout(() => setToast(null), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [toast]);
 
   const [htmlCode, setHtmlCode] = useState("<h1>Local Document</h1>\n<p>This PDF was generated from offline HTML source code.</p>");
   
@@ -408,6 +422,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
       setCropRight(10);
       setCropTop(10);
       setCropBottom(10);
+      setIsPdfLocked(false);
       return;
     }
 
@@ -426,6 +441,43 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
         const pdfjsLib = await import("pdfjs-dist");
         pdfjsLib.GlobalWorkerOptions.workerSrc = "https://unpkg.com/pdfjs-dist@6.1.200/build/pdf.worker.min.mjs";
         const buffer = await primaryFile.arrayBuffer();
+        
+        // Scan binary buffer for "/Encrypt" keyword (bytes: [47, 69, 110, 99, 114, 121, 112, 116])
+        const bytes = new Uint8Array(buffer);
+        const pattern = [47, 69, 110, 99, 114, 121, 112, 116];
+        let isEncrypted = false;
+        for (let i = 0; i <= bytes.length - pattern.length; i++) {
+          let match = true;
+          for (let j = 0; j < pattern.length; j++) {
+            if (bytes[i + j] !== pattern[j]) {
+              match = false;
+              break;
+            }
+          }
+          if (match) {
+            isEncrypted = true;
+            break;
+          }
+        }
+
+        if (isEncrypted) {
+          setIsPdfLocked(true);
+          setPdfPageCount(1);
+          setVisualPages([{
+            index: 1,
+            thumbnail: "",
+            rotation: 0,
+            deleted: false,
+            visualRotation: 0
+          }]);
+          setThumbnailsLoading(false);
+          if (tool.id !== "unlock-pdf") {
+            showNotification("This PDF is password-protected. Please unlock it using the Unlock PDF tool first.");
+          }
+          return;
+        }
+
+        setIsPdfLocked(false);
         const loadingTask = pdfjsLib.getDocument({ data: buffer });
         const pdf = await loadingTask.promise;
         
@@ -469,7 +521,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
         // Default range
         setSplitRanges(`1-${pdf.numPages}`);
       } catch (err) {
-        console.error("Error reading PDF thumbnails", err);
+        console.warn("Error reading PDF thumbnails", err);
       } finally {
         setThumbnailsLoading(false);
       }
@@ -520,7 +572,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
           }
         }
       } catch (err) {
-        console.error("Error generating PDF preview: ", err);
+        console.warn("Error generating PDF preview: ", err);
       }
     };
 
@@ -1565,13 +1617,19 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
             </label>
             <div className="relative">
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-card border border-white/5 rounded-xl pl-4 pr-10 py-3 text-sm text-white"
+                className="w-full bg-card border border-white/5 rounded-xl pl-4 pr-12 py-3 text-sm text-white focus:outline-none focus:border-accent"
                 placeholder="Enter document open password..."
               />
-              <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-secondary" />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-secondary hover:text-white cursor-pointer active:scale-95 transition-all"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
         );
@@ -1584,13 +1642,19 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
             </label>
             <div className="relative">
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-card border border-white/5 rounded-xl pl-4 pr-10 py-3 text-sm text-white"
+                className="w-full bg-card border border-white/5 rounded-xl pl-4 pr-12 py-3 text-sm text-white focus:outline-none focus:border-accent"
                 placeholder="Provide access password..."
               />
-              <Lock className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-accent" />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-secondary hover:text-white cursor-pointer active:scale-95 transition-all"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
         );
@@ -2365,7 +2429,19 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
         finalBlob = new Blob([bytes as any], { type: "application/pdf" });
         finalName = `images_converted_${Date.now()}.pdf`;
       }
+      else if (tool.id === "protect-pdf") {
+        if (!password) {
+          throw new Error("Please enter a password to encrypt this PDF.");
+        }
+        await addLog("Encrypting document container using AES standards...", 500);
+        const bytes = await pdfEngine.protectPDF(file, password);
+        finalBlob = new Blob([bytes as any], { type: "application/pdf" });
+        finalName = `${file.name.replace(/\.[^/.]+$/, "")}_protected.pdf`;
+      }
       else if (tool.id === "unlock-pdf") {
+        if (!password) {
+          throw new Error("Please enter the password to unlock this PDF.");
+        }
         await addLog("Attempting decryption using provided keys...", 500);
         const bytes = await pdfEngine.unlockPDF(file, password);
         finalBlob = new Blob([bytes as any], { type: "application/pdf" });
@@ -2486,8 +2562,9 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
       await addLog("Success. Operation Completed.", 100);
       setIsCompleted(true);
     } catch (err: any) {
-      console.error(err);
+      console.warn("Processing error:", err.message || err);
       setProcessLogs((prev) => [...prev, `❌ ERROR: ${err.message || "Execution failed."}`]);
+      showNotification(err.message || "Execution failed.");
     } finally {
       setIsProcessing(false);
     }
@@ -2545,7 +2622,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
 
       downloadFile(zipBlob, zipName);
     } catch (err) {
-      console.error(err);
+      console.warn(err);
       alert("Failed to generate ZIP archive.");
     }
   };
@@ -2560,6 +2637,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
     setOutputFile(null);
     setOutputFilesList([]);
     setPassword("");
+    setShowPassword(false);
     setScannedImages([]);
     setSigImage(null);
   };
@@ -2981,14 +3059,23 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
                                     tool.id === "crop-pdf" ? "select-none pointer-events-auto" : "pointer-events-none"
                                   }`}
                                 >
-                                  <img
-                                    src={page.thumbnail}
-                                    alt=""
-                                    style={{
-                                      transform: `rotate(${page.rotation}deg) ${(Math.abs(page.rotation) % 180 !== 0) ? "scale(0.75)" : "scale(1)"}`
-                                    }}
-                                    className="w-full h-full object-contain select-none transition-transform duration-300 ease-out"
-                                  />
+                                  {isPdfLocked ? (
+                                    <div className="flex flex-col items-center justify-center space-y-2 p-4 text-center select-none">
+                                      <Lock className="w-10 h-10 text-accent/80 animate-pulse" />
+                                      <span className="text-[10px] font-mono text-text-secondary uppercase tracking-wider font-bold">
+                                        Protected Document
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <img
+                                      src={page.thumbnail}
+                                      alt=""
+                                      style={{
+                                        transform: `rotate(${page.rotation}deg) ${(Math.abs(page.rotation) % 180 !== 0) ? "scale(0.75)" : "scale(1)"}`
+                                      }}
+                                      className="w-full h-full object-contain select-none transition-transform duration-300 ease-out"
+                                    />
+                                  )}
 
                                   {/* Page number preview overlay */}
                                   {tool.id === "add-page-numbers" && (
@@ -3350,6 +3437,35 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
         </div>
 
       </div>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, x: 50, scale: 0.95 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: 50, scale: 0.95 }}
+            className={`fixed bottom-6 right-6 z-[9999] px-4 py-3 rounded-xl border flex items-center space-x-2.5 shadow-2xl backdrop-blur-md max-w-sm w-[90%] sm:w-auto ${
+              toast.type === "success"
+                ? "bg-emerald-950/80 border-emerald-500/30 text-emerald-300"
+                : "bg-red-950/80 border-red-500/30 text-red-300"
+            }`}
+          >
+            {toast.type === "success" ? (
+              <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
+            )}
+            <span className="text-xs font-mono font-medium">{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="ml-auto p-1 rounded-lg hover:bg-white/5 text-text-secondary hover:text-white transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
