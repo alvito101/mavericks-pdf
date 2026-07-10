@@ -173,7 +173,8 @@ export async function rotatePDF(
 export async function addPageNumbers(
   file: File,
   position: string,
-  startNumber: number = 1
+  startNumber: number = 1,
+  style: string = "x-of-y"
 ): Promise<Uint8Array> {
   const buffer = await file.arrayBuffer();
   const pdf = await PDFDocument.load(buffer);
@@ -183,18 +184,45 @@ export async function addPageNumbers(
   for (let idx = 0; idx < totalPages; idx++) {
     const page = pdf.getPage(idx);
     const { width, height } = page.getSize();
-    const text = `${idx + startNumber} of ${totalPages + startNumber - 1}`;
     
-    let x = width / 2 - 20;
+    let text = "";
+    const currentNum = idx + startNumber;
+    const totalNum = totalPages + startNumber - 1;
+    
+    switch (style) {
+      case "x":
+        text = `${currentNum}`;
+        break;
+      case "x-dot":
+        text = `${currentNum}.`;
+        break;
+      case "angle-x":
+        text = `<${currentNum}>`;
+        break;
+      case "bracket-x":
+        text = `[${currentNum}]`;
+        break;
+      case "paren-x":
+        text = `(${currentNum})`;
+        break;
+      case "x-of-y":
+      default:
+        text = `${currentNum} of ${totalNum}`;
+        break;
+    }
+
+    const textWidth = text.length * 5;
+    
+    let x = width / 2 - textWidth / 2;
     let y = 20;
 
     if (position === "bottom-right") {
-      x = width - 60;
+      x = width - textWidth - 20;
     } else if (position === "top-right") {
-      x = width - 60;
+      x = width - textWidth - 20;
       y = height - 30;
     } else if (position === "top-center") {
-      x = width / 2 - 20;
+      x = width / 2 - textWidth / 2;
       y = height - 30;
     }
 
@@ -216,27 +244,52 @@ export async function addWatermark(
   text: string,
   opacity: number = 0.3,
   rotationAngle: number = 45,
-  colorHex: string = "#FF8A00"
+  colorHex: string = "#FF8A00",
+  imageFile: File | null = null,
+  imageScale: number = 50
 ): Promise<Uint8Array> {
   const buffer = await file.arrayBuffer();
   const pdf = await PDFDocument.load(buffer);
-  const font = await pdf.embedFont(StandardFonts.HelveticaBold);
   const totalPages = pdf.getPageCount();
+
+  let watermarkImage;
+  if (imageFile) {
+    const imageBytes = await imageFile.arrayBuffer();
+    if (imageFile.type === "image/png" || imageFile.name.toLowerCase().endsWith(".png")) {
+      watermarkImage = await pdf.embedPng(imageBytes);
+    } else {
+      watermarkImage = await pdf.embedJpg(imageBytes);
+    }
+  }
+
+  const font = await pdf.embedFont(StandardFonts.HelveticaBold);
   const color = hexToRgb(colorHex);
 
   for (let idx = 0; idx < totalPages; idx++) {
     const page = pdf.getPage(idx);
     const { width, height } = page.getSize();
     
-    page.drawText(text, {
-      x: width / 2 - 120,
-      y: height / 2 - 20,
-      size: 40,
-      font,
-      color: rgb(color.r, color.g, color.b),
-      opacity,
-      rotate: degrees(rotationAngle),
-    });
+    if (watermarkImage) {
+      const { width: imgWidth, height: imgHeight } = watermarkImage.scale(imageScale / 100);
+      page.drawImage(watermarkImage, {
+        x: width / 2 - imgWidth / 2,
+        y: height / 2 - imgHeight / 2,
+        width: imgWidth,
+        height: imgHeight,
+        opacity,
+        rotate: degrees(rotationAngle),
+      });
+    } else {
+      page.drawText(text, {
+        x: width / 2 - 120,
+        y: height / 2 - 20,
+        size: 40,
+        font,
+        color: rgb(color.r, color.g, color.b),
+        opacity,
+        rotate: degrees(rotationAngle),
+      });
+    }
   }
 
   return await pdf.save();
@@ -245,10 +298,10 @@ export async function addWatermark(
 // 8. Crop PDF page boundaries
 export async function cropPDF(
   file: File,
-  top: number,
-  bottom: number,
-  left: number,
-  right: number
+  topPercent: number,
+  bottomPercent: number,
+  leftPercent: number,
+  rightPercent: number
 ): Promise<Uint8Array> {
   const buffer = await file.arrayBuffer();
   const pdf = await PDFDocument.load(buffer);
@@ -258,8 +311,18 @@ export async function cropPDF(
     const page = pdf.getPage(idx);
     const { width, height } = page.getSize();
     
-    // Set crop boundaries
-    page.setCropBox(left, bottom, width - right - left, height - top - bottom);
+    // Convert percentage values to PDF points
+    const cropLeftPoints = (leftPercent / 100) * width;
+    const cropRightPoints = (rightPercent / 100) * width;
+    const cropTopPoints = (topPercent / 100) * height;
+    const cropBottomPoints = (bottomPercent / 100) * height;
+    
+    page.setCropBox(
+      cropLeftPoints,
+      cropBottomPoints,
+      width - cropRightPoints - cropLeftPoints,
+      height - cropTopPoints - cropBottomPoints
+    );
   }
 
   return await pdf.save();

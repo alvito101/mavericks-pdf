@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   UploadCloud, FileText, CheckCircle, RefreshCw, Download, 
   ArrowLeft, ArrowRight, Terminal, Trash2, RotateCw, Plus, ShieldCheck, 
-  Grid, Play, Lock, AlertTriangle, Eye, EyeOff, Camera, Edit3, X
+  Grid, Play, Lock, AlertTriangle, Eye, EyeOff, Camera, Edit3, X, ImageIcon
 } from "lucide-react";
 import { Tool } from "@/utils/toolsRegistry";
 import { DynamicIcon } from "./DynamicIcon";
@@ -55,6 +55,24 @@ function parseRangeInput(input: string, maxPage: number) {
     if (pages.length > 0) groups.push({ label: token, pages });
   });
   return { groups, pageColorMap };
+}
+
+function formatPageNumText(pageNum: number, total: number, style: string) {
+  switch (style) {
+    case "x":
+      return `${pageNum}`;
+    case "x-dot":
+      return `${pageNum}.`;
+    case "angle-x":
+      return `<${pageNum}>`;
+    case "bracket-x":
+      return `[${pageNum}]`;
+    case "paren-x":
+      return `(${pageNum})`;
+    case "x-of-y":
+    default:
+      return `${pageNum} of ${total}`;
+  }
 }
 
 
@@ -280,17 +298,31 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
   const [customGroups, setCustomGroups] = useState<string[]>(["1-1"]);
   const [pagesToModify, setPagesToModify] = useState("");
   const [rotationAngle, setRotationAngle] = useState(0);
-  const [targetPages, setTargetPages] = useState("none");
+  const [targetPages, setTargetPages] = useState(tool.id === "rotate-pdf" ? "all" : "none");
   const [pageNumPosition, setPageNumPosition] = useState("bottom-center");
   const [pageNumStart, setPageNumStart] = useState(1);
+  const [pageNumStyle, setPageNumStyle] = useState("x-of-y");
   const [watermarkText, setWatermarkText] = useState("CONFIDENTIAL");
   const [watermarkOpacity, setWatermarkOpacity] = useState(0.3);
   const [watermarkRotation, setWatermarkRotation] = useState(45);
-  const [watermarkColor, setWatermarkColor] = useState("#FF8A00");
-  const [cropTop, setCropTop] = useState(0);
-  const [cropBottom, setCropBottom] = useState(0);
-  const [cropLeft, setCropLeft] = useState(0);
-  const [cropRight, setCropRight] = useState(0);
+  const [watermarkColor, setWatermarkColor] = useState("#000000");
+  const [watermarkType, setWatermarkType] = useState<"text" | "image">("text");
+  const [watermarkImageFile, setWatermarkImageFile] = useState<File | null>(null);
+  const [watermarkImageSrc, setWatermarkImageSrc] = useState<string>("");
+  const [watermarkImageScale, setWatermarkImageScale] = useState<number>(50);
+  const [cropTop, setCropTop] = useState(10);
+  const [cropBottom, setCropBottom] = useState(10);
+  const [cropLeft, setCropLeft] = useState(10);
+  const [cropRight, setCropRight] = useState(10);
+  const [isDraggingCropBox, setIsDraggingCropBox] = useState(false);
+  const [cropStartMouseCoords, setCropStartMouseCoords] = useState<{
+    clientX: number;
+    clientY: number;
+    initialLeft: number;
+    initialTop: number;
+    initialRight: number;
+    initialBottom: number;
+  } | null>(null);
   const [password, setPassword] = useState("");
 
   const [htmlCode, setHtmlCode] = useState("<h1>Local Document</h1>\n<p>This PDF was generated from offline HTML source code.</p>");
@@ -312,28 +344,29 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
   const [scannedImages, setScannedImages] = useState<string[]>([]);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
 
-  const handleBulkRotationChange = (angle: number, target: string) => {
-    setRotationAngle(angle);
-    setTargetPages(target);
+  const handleBulkRotationIncrement = () => {
+    const newAngle = rotationAngle + 90;
+    setRotationAngle(newAngle);
 
     if (uploadedFiles.length > 0) {
       setVisualPages((prev) =>
         prev.map((page) => {
           let shouldRotate = false;
-          if (target === "all") {
+          if (targetPages === "all") {
             shouldRotate = true;
-          } else if (target === "odd" && page.index % 2 !== 0) {
+          } else if (targetPages === "odd" && page.index % 2 !== 0) {
             shouldRotate = true;
-          } else if (target === "even" && page.index % 2 === 0) {
+          } else if (targetPages === "even" && page.index % 2 === 0) {
             shouldRotate = true;
           }
 
-          const targetRot = shouldRotate ? angle : 0;
-
-          return {
-            ...page,
-            rotation: targetRot,
-          };
+          if (shouldRotate) {
+            return {
+              ...page,
+              rotation: page.rotation + 90,
+            };
+          }
+          return page;
         })
       );
     }
@@ -344,10 +377,22 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
       setVisualPages((prev) => {
         const list = [...prev];
         const page = { ...list[idx] };
-        page.rotation = (page.rotation + 90) % 360;
+        page.rotation = page.rotation + 90;
         list[idx] = page;
         return list;
       });
+    }
+  };
+
+  const handleWatermarkImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setWatermarkImageFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setWatermarkImageSrc(reader.result as string);
+      };
+      reader.readAsDataURL(file);
     }
   };
 
@@ -358,7 +403,11 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
       setPdfThumbnails([]);
       setVisualPages([]);
       setRotationAngle(0);
-      setTargetPages("none");
+      setTargetPages(tool.id === "rotate-pdf" ? "all" : "none");
+      setCropLeft(10);
+      setCropRight(10);
+      setCropTop(10);
+      setCropBottom(10);
       return;
     }
 
@@ -369,7 +418,11 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
       setThumbnailsLoading(true);
       try {
         setRotationAngle(0);
-        setTargetPages("none");
+        setTargetPages(tool.id === "rotate-pdf" ? "all" : "none");
+        setCropLeft(10);
+        setCropRight(10);
+        setCropTop(10);
+        setCropBottom(10);
         const pdfjsLib = await import("pdfjs-dist");
         pdfjsLib.GlobalWorkerOptions.workerSrc = "https://unpkg.com/pdfjs-dist@6.1.200/build/pdf.worker.min.mjs";
         const buffer = await primaryFile.arrayBuffer();
@@ -1144,107 +1197,243 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-3">
               <label className="block font-mono text-xs text-text-secondary uppercase">
-                Rotation Angle
+                Rotate Clockwise
               </label>
-              <select
-                value={rotationAngle}
-                onChange={(e) => handleBulkRotationChange(parseInt(e.target.value, 10), targetPages)}
-                className="w-full bg-card border border-white/5 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-accent"
+              <button
+                type="button"
+                onClick={handleBulkRotationIncrement}
+                className="w-full flex items-center justify-center gap-3 bg-accent/10 border border-accent/20 text-accent hover:bg-accent/25 active:scale-[0.98] py-3.5 px-4 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer group h-[46px]"
               >
-                <option value={0}>None</option>
-                <option value={90}>90° Clockwise</option>
-                <option value={180}>180° Flip</option>
-                <option value={270}>270° Counter-Clockwise</option>
-              </select>
+                <RotateCw className="w-4 h-4 group-hover:rotate-45 transition-transform duration-300" />
+                <span>Rotate</span>
+              </button>
             </div>
             <div className="space-y-3">
               <label className="block font-mono text-xs text-text-secondary uppercase">
                 Select Pages
               </label>
-              <select
-                value={targetPages}
-                onChange={(e) => handleBulkRotationChange(rotationAngle, e.target.value)}
-                className="w-full bg-card border border-white/5 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-accent"
-              >
-                <option value="none">None</option>
-                <option value="all">All Pages</option>
-                <option value="odd">Odd Pages Only</option>
-                <option value="even">Even Pages Only</option>
-              </select>
+              <div className="flex items-center gap-2 h-[46px]">
+                {[
+                  { value: "all", label: "All Pages" },
+                  { value: "odd", label: "Odd Pages" },
+                  { value: "even", label: "Even Pages" },
+                ].map((opt) => {
+                  const isActive = targetPages === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setTargetPages(opt.value)}
+                      className={`flex-1 py-3.5 px-3 rounded-xl border text-[11px] font-mono font-bold transition-all cursor-pointer h-full flex items-center justify-center ${
+                        isActive
+                          ? "bg-accent border-accent text-black"
+                          : "bg-card border-white/5 text-white hover:bg-white/5"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         );
 
       case "add-page-numbers":
         return (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-3">
-              <label className="block font-mono text-xs text-text-secondary uppercase">
-                Number Position
+          <div className="grid grid-cols-1 lg:grid-cols-10 gap-5 items-stretch">
+            {/* Position Box */}
+            <div className="lg:col-span-4 flex flex-col justify-between bg-white/[0.02] border border-white/5 rounded-2xl p-4 space-y-3">
+              <label className="block font-mono text-[10px] text-accent font-bold uppercase tracking-wider">
+                1. Number Position
               </label>
-              <select
-                value={pageNumPosition}
-                onChange={(e) => setPageNumPosition(e.target.value)}
-                className="w-full bg-card border border-white/5 rounded-xl px-4 py-3 text-sm text-white"
-              >
-                <option value="bottom-center">Bottom Center</option>
-                <option value="bottom-right">Bottom Right</option>
-                <option value="top-center">Top Center</option>
-                <option value="top-right">Top Right</option>
-              </select>
+              <div className="grid grid-cols-2 gap-2 flex-grow">
+                {[
+                  { value: "bottom-center", label: "Bottom Center" },
+                  { value: "bottom-right", label: "Bottom Right" },
+                  { value: "top-center", label: "Top Center" },
+                  { value: "top-right", label: "Top Right" },
+                ].map((opt) => {
+                  const isActive = pageNumPosition === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setPageNumPosition(opt.value)}
+                      className={`py-3 px-3 rounded-xl border text-xs font-mono font-bold transition-all cursor-pointer text-center flex items-center justify-center ${
+                        isActive
+                          ? "bg-accent border-accent text-black font-extrabold shadow-md shadow-accent/15"
+                          : "bg-black/30 border-white/5 text-text-secondary hover:text-white hover:bg-white/5"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="space-y-3">
-              <label className="block font-mono text-xs text-text-secondary uppercase">
-                Start From Number
+
+            {/* Style Box */}
+            <div className="lg:col-span-4 flex flex-col justify-between bg-white/[0.02] border border-white/5 rounded-2xl p-4 space-y-3">
+              <label className="block font-mono text-[10px] text-accent font-bold uppercase tracking-wider">
+                2. Numbering Format
               </label>
-              <input
-                type="number"
-                value={pageNumStart}
-                onChange={(e) => setPageNumStart(parseInt(e.target.value, 10))}
-                className="w-full bg-card border border-white/5 rounded-xl px-4 py-3 text-sm text-white"
-                min="1"
-              />
+              <div className="grid grid-cols-3 gap-2 flex-grow">
+                {[
+                  { value: "x-of-y", label: "X of Y" },
+                  { value: "x", label: "X" },
+                  { value: "x-dot", label: "X." },
+                  { value: "angle-x", label: "<X>" },
+                  { value: "bracket-x", label: "[X]" },
+                  { value: "paren-x", label: "(X)" },
+                ].map((opt) => {
+                  const isActive = pageNumStyle === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setPageNumStyle(opt.value)}
+                      className={`py-3 px-2 rounded-xl border text-xs font-mono font-bold transition-all cursor-pointer text-center flex items-center justify-center ${
+                        isActive
+                          ? "bg-accent border-accent text-black font-extrabold shadow-md shadow-accent/15"
+                          : "bg-black/30 border-white/5 text-text-secondary hover:text-white hover:bg-white/5"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Start Page Box */}
+            <div className="lg:col-span-2 flex flex-col justify-between bg-white/[0.02] border border-white/5 rounded-2xl p-4 space-y-3">
+              <label className="block font-mono text-[10px] text-accent font-bold uppercase tracking-wider">
+                3. START VALUE
+              </label>
+              <div className="flex flex-col items-center justify-center flex-grow">
+                <input
+                  type="number"
+                  value={pageNumStart}
+                  onChange={(e) => setPageNumStart(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  className="w-full max-w-[80px] bg-black/40 border border-white/10 rounded-xl py-3 text-center font-mono font-bold text-base text-white focus:outline-none focus:border-accent"
+                  min="1"
+                />
+              </div>
             </div>
           </div>
         );
 
       case "add-watermark":
         return (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-3">
-                <label className="block font-mono text-xs text-text-secondary uppercase">
-                  Watermark Text
-                </label>
-                <input
-                  type="text"
-                  value={watermarkText}
-                  onChange={(e) => setWatermarkText(e.target.value)}
-                  className="w-full bg-card border border-white/5 rounded-xl px-4 py-3 text-sm text-white"
-                />
-              </div>
-              <div className="space-y-3">
-                <label className="block font-mono text-xs text-text-secondary uppercase">
-                  Watermark Color
-                </label>
-                <div className="flex space-x-2">
-                  <input
-                    type="color"
-                    value={watermarkColor}
-                    onChange={(e) => setWatermarkColor(e.target.value)}
-                    className="w-12 h-11 bg-card border border-white/5 rounded-xl cursor-pointer"
-                  />
-                  <input
-                    type="text"
-                    value={watermarkColor}
-                    onChange={(e) => setWatermarkColor(e.target.value)}
-                    className="w-full bg-card border border-white/5 rounded-xl px-4 py-3 text-sm text-white"
-                  />
-                </div>
-              </div>
+          <div className="space-y-5">
+            {/* Watermark Type Selector Tabs */}
+            <div className="flex items-center gap-2 border-b border-white/5 pb-4">
+              {[
+                { value: "text", label: "Text Watermark" },
+                { value: "image", label: "Image Watermark" },
+              ].map((opt) => {
+                const isActive = watermarkType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setWatermarkType(opt.value as any)}
+                    className={`py-2.5 px-4 rounded-xl border text-xs font-mono font-bold transition-all cursor-pointer ${
+                      isActive
+                        ? "bg-accent border-accent text-black font-extrabold shadow-md shadow-accent/15"
+                        : "bg-black/30 border-white/5 text-text-secondary hover:text-white hover:bg-white/5"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Type Specific Fields */}
+            {watermarkType === "text" ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-3">
+                  <label className="block font-mono text-xs text-text-secondary uppercase">
+                    Watermark Text
+                  </label>
+                  <input
+                    type="text"
+                    value={watermarkText}
+                    onChange={(e) => setWatermarkText(e.target.value)}
+                    className="w-full bg-card border border-white/5 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-accent"
+                  />
+                </div>
+                <div className="space-y-3">
+                  <label className="block font-mono text-xs text-text-secondary uppercase">
+                    Watermark Color
+                  </label>
+                  <div className="flex space-x-2 relative">
+                    <label className="w-12 h-11 bg-card border border-white/5 rounded-xl cursor-pointer flex items-center justify-center relative overflow-hidden active:scale-95 transition-transform shrink-0">
+                      <input
+                        type="color"
+                        value={watermarkColor}
+                        onChange={(e) => setWatermarkColor(e.target.value)}
+                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                      />
+                      <div
+                        style={{ backgroundColor: watermarkColor }}
+                        className="w-8 h-7 rounded-lg border border-white/10"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={watermarkColor}
+                      onChange={(e) => setWatermarkColor(e.target.value)}
+                      className="w-full bg-card border border-white/5 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-accent"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-3">
+                  <label className="block font-mono text-xs text-text-secondary uppercase">
+                    Select Image
+                  </label>
+                  <label className="flex flex-col items-center justify-center border-2 border-dashed border-white/10 hover:border-accent/40 rounded-xl py-3 px-4 bg-card cursor-pointer transition-colors duration-150 relative h-[46px] group">
+                    <input
+                      type="file"
+                      accept="image/png, image/jpeg"
+                      onChange={handleWatermarkImageUpload}
+                      className="hidden"
+                    />
+                    <div className="flex items-center space-x-2 text-xs font-mono text-text-secondary group-hover:text-accent select-none">
+                      <ImageIcon className="w-4 h-4 text-accent/80" />
+                      <span className="truncate max-w-[180px]">
+                        {watermarkImageFile ? watermarkImageFile.name : "Choose PNG/JPG"}
+                      </span>
+                    </div>
+                  </label>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex justify-between font-mono text-xs text-text-secondary uppercase">
+                    <span>Image Scale</span>
+                    <span>{watermarkImageScale}%</span>
+                  </div>
+                  <div className="h-[46px] flex items-center">
+                    <input
+                      type="range"
+                      min="10"
+                      max="150"
+                      step="5"
+                      value={watermarkImageScale}
+                      onChange={(e) => setWatermarkImageScale(parseInt(e.target.value, 10))}
+                      className="w-full accent-accent bg-white/10 h-1 rounded-lg cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* General Settings: Opacity & Rotation */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               <div className="space-y-2">
                 <div className="flex justify-between font-mono text-xs text-text-secondary uppercase">
                   <span>Opacity</span>
@@ -1281,45 +1470,87 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
 
       case "crop-pdf":
         return (
-          <div className="space-y-4">
-            <label className="block font-mono text-xs text-text-secondary uppercase mb-2">
-              Page Margins To Crop (pixels)
-            </label>
-            <div className="grid grid-cols-4 gap-3 text-center">
-              <div>
-                <span className="text-[10px] font-mono text-text-secondary block mb-1">TOP</span>
+          <div className="space-y-5 bg-white/[0.02] border border-white/5 rounded-2xl p-4.5">
+            <div className="flex items-center justify-between border-b border-white/5 pb-3">
+              <label className="block font-mono text-[10px] text-accent font-bold uppercase tracking-wider">
+                Crop Area Adjustments (%)
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setCropLeft(10);
+                  setCropRight(10);
+                  setCropTop(10);
+                  setCropBottom(10);
+                }}
+                className="text-[10px] font-mono text-text-secondary hover:text-accent cursor-pointer transition-colors"
+              >
+                Reset Box
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-mono text-xs text-text-secondary uppercase">
+                  <span>Left Crop</span>
+                  <span>{Math.round(cropLeft)}%</span>
+                </div>
                 <input
-                  type="number"
-                  value={cropTop}
-                  onChange={(e) => setCropTop(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="w-full bg-card border border-white/5 rounded-xl px-2 py-2 text-sm text-center text-white"
-                />
-              </div>
-              <div>
-                <span className="text-[10px] font-mono text-text-secondary block mb-1">BOTTOM</span>
-                <input
-                  type="number"
-                  value={cropBottom}
-                  onChange={(e) => setCropBottom(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="w-full bg-card border border-white/5 rounded-xl px-2 py-2 text-sm text-center text-white"
-                />
-              </div>
-              <div>
-                <span className="text-[10px] font-mono text-text-secondary block mb-1">LEFT</span>
-                <input
-                  type="number"
+                  type="range"
+                  min="0"
+                  max={Math.max(0, 100 - cropRight - 5)}
+                  step="1"
                   value={cropLeft}
-                  onChange={(e) => setCropLeft(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="w-full bg-card border border-white/5 rounded-xl px-2 py-2 text-sm text-center text-white"
+                  onChange={(e) => setCropLeft(parseInt(e.target.value, 10))}
+                  className="w-full accent-accent bg-white/10 h-1 rounded-lg cursor-pointer"
                 />
               </div>
-              <div>
-                <span className="text-[10px] font-mono text-text-secondary block mb-1">RIGHT</span>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-mono text-xs text-text-secondary uppercase">
+                  <span>Right Crop</span>
+                  <span>{Math.round(cropRight)}%</span>
+                </div>
                 <input
-                  type="number"
+                  type="range"
+                  min="0"
+                  max={Math.max(0, 100 - cropLeft - 5)}
+                  step="1"
                   value={cropRight}
-                  onChange={(e) => setCropRight(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="w-full bg-card border border-white/5 rounded-xl px-2 py-2 text-sm text-center text-white"
+                  onChange={(e) => setCropRight(parseInt(e.target.value, 10))}
+                  className="w-full accent-accent bg-white/10 h-1 rounded-lg cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-mono text-xs text-text-secondary uppercase">
+                  <span>Top Crop</span>
+                  <span>{Math.round(cropTop)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max={Math.max(0, 100 - cropBottom - 5)}
+                  step="1"
+                  value={cropTop}
+                  onChange={(e) => setCropTop(parseInt(e.target.value, 10))}
+                  className="w-full accent-accent bg-white/10 h-1 rounded-lg cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between font-mono text-xs text-text-secondary uppercase">
+                  <span>Bottom Crop</span>
+                  <span>{Math.round(cropBottom)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max={Math.max(0, 100 - cropTop - 5)}
+                  step="1"
+                  value={cropBottom}
+                  onChange={(e) => setCropBottom(parseInt(e.target.value, 10))}
+                  className="w-full accent-accent bg-white/10 h-1 rounded-lg cursor-pointer"
                 />
               </div>
             </div>
@@ -2095,13 +2326,29 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
       }
       else if (tool.id === "add-page-numbers") {
         await addLog(`Rendering sequential page stamps at ${pageNumPosition}...`, 500);
-        const bytes = await pdfEngine.addPageNumbers(file, pageNumPosition, pageNumStart);
+        const bytes = await pdfEngine.addPageNumbers(file, pageNumPosition, pageNumStart, pageNumStyle);
         finalBlob = new Blob([bytes as any], { type: "application/pdf" });
         finalName = `${file.name.replace(/\.[^/.]+$/, "")}_numbered.pdf`;
       }
       else if (tool.id === "add-watermark") {
-        await addLog(`Drawing watermark text '${watermarkText}' diagonally...`, 500);
-        const bytes = await pdfEngine.addWatermark(file, watermarkText, watermarkOpacity, watermarkRotation, watermarkColor);
+        if (watermarkType === "image" && !watermarkImageFile) {
+          throw new Error("Please select a watermark image first.");
+        }
+        await addLog(
+          watermarkType === "image"
+            ? "Embedding image watermark into PDF..."
+            : `Drawing watermark text '${watermarkText}' diagonally...`,
+          500
+        );
+        const bytes = await pdfEngine.addWatermark(
+          file,
+          watermarkText,
+          watermarkOpacity,
+          watermarkRotation,
+          watermarkColor,
+          watermarkType === "image" ? watermarkImageFile : null,
+          watermarkImageScale
+        );
         finalBlob = new Blob([bytes as any], { type: "application/pdf" });
         finalName = `${file.name.replace(/\.[^/.]+$/, "")}_watermarked.pdf`;
       }
@@ -2617,124 +2864,332 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
 
               {/* Render visual organizer / rotate previews widgets */}
               {showVisualPages && visualPages.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 p-4 rounded-xl bg-black/30 border border-white/5">
+                <div className={
+                  (tool.id === "add-page-numbers" || tool.id === "add-watermark" || tool.id === "crop-pdf")
+                    ? "flex flex-row flex-wrap items-center justify-center gap-8 p-6 rounded-xl bg-black/30 border border-white/5 mx-auto w-full max-w-4xl"
+                    : "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 p-4 rounded-xl bg-black/30 border border-white/5"
+                }>
                   <AnimatePresence>
-                    {visualPages.map((page, idx) => {
-                      const isRecentlyMoved = switchedIndices.length > 0 && switchedIndices[1] === idx;
-                      const isTargeted = dragOverPage && dragOverPage.index === idx;
+                    {(() => {
+                      const isAddPageNumbers = tool.id === "add-page-numbers";
+                      const isAddWatermark = tool.id === "add-watermark";
+                      const isCropPdf = tool.id === "crop-pdf";
+                      const pagesToRender = (isAddWatermark || isCropPdf)
+                        ? visualPages.slice(0, 1)
+                        : isAddPageNumbers
+                        ? visualPages.slice(0, 3)
+                        : visualPages;
+                      
                       return (
-                        <motion.div
-                          layout
-                          key={page.index}
-                          draggable={tool.id === "organize-pdf"}
-                          onDragStart={tool.id === "organize-pdf" ? (e: any) => handleDragStart(e, idx) : undefined}
-                          onDragOver={tool.id === "organize-pdf" ? (e: any) => {
-                            e.preventDefault();
-                            handleDragOver(e, idx);
+                        <>
+                          {pagesToRender.map((page, idx) => {
+                            const originalIdx = page.index - 1;
+                            const isRecentlyMoved = switchedIndices.length > 0 && switchedIndices[1] === originalIdx;
+                            const isTargeted = dragOverPage && dragOverPage.index === originalIdx;
                             
-                            // Calculate left vs right position
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            const relX = e.clientX - rect.left;
-                            const position = relX < rect.width / 2 ? "left" : "right";
-                            
-                            if (draggedIdx !== idx) {
-                              setDragOverPage({ index: idx, position });
-                            }
-                          } : undefined}
-                          onDragLeave={tool.id === "organize-pdf" ? (e: any) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            const x = e.clientX;
-                            const y = e.clientY;
-                            if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) {
-                              setDragOverIdx(null);
-                              setDragOverPage(null);
-                            }
-                          } : undefined}
-                          onDrop={tool.id === "organize-pdf" ? (e: any) => handlePageReorderDrop(e, idx) : undefined}
-                          onDragEnd={tool.id === "organize-pdf" ? (handleDragEnd as any) : undefined}
-                          onClick={tool.id === "rotate-pdf" ? () => handlePageClick(idx) : undefined}
-                          className={`relative p-2.5 rounded-xl border select-none transition-all duration-500 group ${
-                            tool.id === "organize-pdf" 
-                              ? `cursor-grab active:cursor-grabbing ${
-                                  draggedIdx === idx 
-                                    ? "border-dashed border-white/10 bg-white/[0.02] opacity-40 scale-[0.98]" 
-                                    : isTargeted
-                                    ? "border-white/20 bg-white/[0.04] scale-[1.01] shadow-lg z-10"
-                                    : isRecentlyMoved
-                                    ? "border border-orange-500 ring-4 ring-orange-500/20 bg-orange-500/5 shadow-lg shadow-orange-500/10 scale-[1.01] z-10"
-                                    : page.deleted
-                                    ? "border-red-500/20 bg-red-950/10 opacity-40"
-                                    : "border-white/5 bg-card hover:border-white/10 hover:bg-black/60"
-                                }`
-                              : tool.id === "rotate-pdf"
-                              ? "cursor-pointer border-white/5 bg-card hover:border-accent/40 hover:bg-black/60 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-accent/[0.01]"
-                              : "border-white/5 bg-card"
-                          }`}
-                        >
-                          {/* Visual Left/Right Drop Indicator line */}
-                          {tool.id === "organize-pdf" && isTargeted && dragOverPage && (
-                            <div
-                              className={`absolute top-0 bottom-0 w-1.5 bg-accent shadow-[0_0_10px_#FF8A00] z-20 transition-all rounded-full ${
-                                dragOverPage.position === "left" ? "-left-[11px]" : "-right-[11px]"
-                              }`}
-                            />
-                          )}
+                            return (
+                              <motion.div
+                                layout
+                                key={page.index}
+                                draggable={tool.id === "organize-pdf"}
+                                onDragStart={tool.id === "organize-pdf" ? (e: any) => handleDragStart(e, originalIdx) : undefined}
+                                onDragOver={tool.id === "organize-pdf" ? (e: any) => {
+                                  e.preventDefault();
+                                  handleDragOver(e, originalIdx);
+                                  
+                                  // Calculate left vs right position
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const relX = e.clientX - rect.left;
+                                  const position = relX < rect.width / 2 ? "left" : "right";
+                                  
+                                  if (draggedIdx !== originalIdx) {
+                                    setDragOverPage({ index: originalIdx, position });
+                                  }
+                                } : undefined}
+                                onDragLeave={tool.id === "organize-pdf" ? (e: any) => {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const x = e.clientX;
+                                  const y = e.clientY;
+                                  if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) {
+                                    setDragOverIdx(null);
+                                    setDragOverPage(null);
+                                  }
+                                } : undefined}
+                                onDrop={tool.id === "organize-pdf" ? (e: any) => handlePageReorderDrop(e, originalIdx) : undefined}
+                                onDragEnd={tool.id === "organize-pdf" ? (handleDragEnd as any) : undefined}
+                                onClick={tool.id === "rotate-pdf" ? () => handlePageClick(originalIdx) : undefined}
+                                className={`relative p-2.5 rounded-xl border select-none transition-all duration-500 group ${
+                                  (isAddWatermark || isCropPdf)
+                                    ? "w-[280px] bg-card border-white/5 shadow-md shrink-0"
+                                    : isAddPageNumbers
+                                    ? "w-[220px] bg-card border-white/5 shadow-md shrink-0"
+                                    : tool.id === "organize-pdf" 
+                                    ? `cursor-grab active:cursor-grabbing ${
+                                        draggedIdx === originalIdx 
+                                          ? "border-dashed border-white/10 bg-white/[0.02] opacity-40 scale-[0.98]" 
+                                          : isTargeted
+                                          ? "border-white/20 bg-white/[0.04] scale-[1.01] shadow-lg z-10"
+                                          : isRecentlyMoved
+                                          ? "border border-orange-500 ring-4 ring-orange-500/20 bg-orange-500/5 shadow-lg shadow-orange-500/10 scale-[1.01] z-10"
+                                          : page.deleted
+                                          ? "border-red-500/20 bg-red-950/10 opacity-40"
+                                          : "border-white/5 bg-card hover:border-white/10 hover:bg-black/60"
+                                      }`
+                                    : tool.id === "rotate-pdf"
+                                    ? "cursor-pointer border-white/5 bg-card hover:border-accent/40 hover:bg-black/60 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-accent/[0.01]"
+                                    : "border-white/5 bg-card"
+                                }`}
+                              >
+                                {/* Visual Left/Right Drop Indicator line */}
+                                {tool.id === "organize-pdf" && isTargeted && dragOverPage && (
+                                  <div
+                                    className={`absolute top-0 bottom-0 w-1.5 bg-accent shadow-[0_0_10px_#FF8A00] z-20 transition-all rounded-full ${
+                                      dragOverPage.position === "left" ? "-left-[11px]" : "-right-[11px]"
+                                    }`}
+                                  />
+                                )}
 
-                          <div className="relative aspect-[3/4] bg-black/50 rounded overflow-hidden flex items-center justify-center border border-white/5 pointer-events-none">
-                            <img
-                              src={page.thumbnail}
-                              alt=""
-                              style={{
-                                transform: `rotate(${page.rotation}deg) ${(page.rotation === 90 || page.rotation === 270) ? "scale(0.75)" : "scale(1)"}`
-                              }}
-                              className="max-h-full max-w-full object-contain select-none transition-transform duration-300 ease-out"
-                            />
-                            {page.deleted && (
-                              <div className="absolute inset-0 bg-red-950/40 backdrop-blur-[1px] flex items-center justify-center text-red-400 font-mono text-xs">
-                                Excluded
-                              </div>
-                            )}
-                          </div>
-                          
-                          {/* Action buttons */}
-                          <div className="flex items-center justify-between mt-2.5 pointer-events-none">
-                            <span className="text-[10px] font-mono text-text-secondary font-semibold">
-                              Page {page.index}
-                            </span>
-                            <div className="flex space-x-1.5 pointer-events-auto">
-                              {tool.id === "organize-pdf" && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const list = [...visualPages];
-                                    list[idx].deleted = !list[idx].deleted;
-                                    setVisualPages(list);
-                                  }}
-                                  className={`p-1 rounded cursor-pointer transition-colors duration-150 ${
-                                    page.deleted ? "bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20" : "bg-red-500/10 text-red-400 hover:bg-red-500/20"
+                                <div
+                                  onMouseMove={tool.id === "crop-pdf" && isDraggingCropBox && cropStartMouseCoords ? (e) => {
+                                    const rect = e.currentTarget.getBoundingClientRect();
+                                    const deltaX = e.clientX - cropStartMouseCoords.clientX;
+                                    const deltaY = e.clientY - cropStartMouseCoords.clientY;
+                                    
+                                    const deltaPercentX = (deltaX / rect.width) * 100;
+                                    const deltaPercentY = (deltaY / rect.height) * 100;
+                                    
+                                    const w = 100 - cropStartMouseCoords.initialLeft - cropStartMouseCoords.initialRight;
+                                    const h = 100 - cropStartMouseCoords.initialTop - cropStartMouseCoords.initialBottom;
+                                    
+                                    const newLeft = Math.max(0, Math.min(100 - w, cropStartMouseCoords.initialLeft + deltaPercentX));
+                                    const newTop = Math.max(0, Math.min(100 - h, cropStartMouseCoords.initialTop + deltaPercentY));
+                                    
+                                    setCropLeft(newLeft);
+                                    setCropRight(100 - w - newLeft);
+                                    setCropTop(newTop);
+                                    setCropBottom(100 - h - newTop);
+                                  } : undefined}
+                                  onMouseUp={tool.id === "crop-pdf" ? () => {
+                                    setIsDraggingCropBox(false);
+                                    setCropStartMouseCoords(null);
+                                  } : undefined}
+                                  onMouseLeave={tool.id === "crop-pdf" && isDraggingCropBox ? () => {
+                                    setIsDraggingCropBox(false);
+                                    setCropStartMouseCoords(null);
+                                  } : undefined}
+                                  className={`relative aspect-[3/4] bg-black/50 rounded overflow-hidden flex items-center justify-center border border-white/5 ${
+                                    tool.id === "crop-pdf" ? "select-none pointer-events-auto" : "pointer-events-none"
                                   }`}
-                                  title={page.deleted ? "Keep page" : "Exclude page"}
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                              {tool.id === "rotate-pdf" && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handlePageClick(idx);
-                                  }}
-                                  className="p-1 rounded cursor-pointer bg-accent/10 text-accent hover:bg-accent/20 border border-accent/10 transition-colors duration-150"
-                                  title="Rotate page 90° Clockwise"
-                                >
-                                  <RotateCw className="w-3.5 h-3.5" />
-                                </button>
-                              )}
+                                  <img
+                                    src={page.thumbnail}
+                                    alt=""
+                                    style={{
+                                      transform: `rotate(${page.rotation}deg) ${(Math.abs(page.rotation) % 180 !== 0) ? "scale(0.75)" : "scale(1)"}`
+                                    }}
+                                    className="w-full h-full object-contain select-none transition-transform duration-300 ease-out"
+                                  />
+
+                                  {/* Page number preview overlay */}
+                                  {tool.id === "add-page-numbers" && (
+                                    <div
+                                      className={`absolute bg-white text-black text-[9px] font-sans font-bold px-2 py-0.5 rounded shadow-lg border border-black/10 select-none z-30 ${
+                                        pageNumPosition === "bottom-center"
+                                          ? "bottom-2.5 left-1/2 -translate-x-1/2"
+                                          : pageNumPosition === "bottom-right"
+                                          ? "bottom-2.5 right-2.5"
+                                          : pageNumPosition === "top-center"
+                                          ? "top-2.5 left-1/2 -translate-x-1/2"
+                                          : "top-2.5 right-2.5"
+                                      }`}
+                                    >
+                                      {formatPageNumText(
+                                        page.index - 1 + pageNumStart,
+                                        pdfPageCount + pageNumStart - 1,
+                                        pageNumStyle
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {/* Watermark preview overlay */}
+                                  {tool.id === "add-watermark" && (
+                                    <div className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none z-30 select-none">
+                                      {watermarkType === "text" ? (
+                                        <span
+                                          style={{
+                                            color: watermarkColor,
+                                            opacity: watermarkOpacity,
+                                            transform: `rotate(-${watermarkRotation}deg)`,
+                                            fontSize: "20px",
+                                            fontWeight: "bold",
+                                            fontFamily: "monospace",
+                                            whiteSpace: "nowrap",
+                                          }}
+                                          className="text-center"
+                                        >
+                                          {watermarkText || "WATERMARK"}
+                                        </span>
+                                      ) : (
+                                        watermarkImageSrc && (
+                                          <img
+                                            src={watermarkImageSrc}
+                                            alt="Watermark preview"
+                                            style={{
+                                              opacity: watermarkOpacity,
+                                              transform: `rotate(-${watermarkRotation}deg) scale(${watermarkImageScale / 100})`,
+                                              maxHeight: "80%",
+                                              maxWidth: "80%",
+                                              objectFit: "contain",
+                                            }}
+                                          />
+                                        )
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {/* Crop Box Overlay */}
+                                  {tool.id === "crop-pdf" && (
+                                    <>
+                                      {/* Dark dim masks outside the crop box */}
+                                      <div
+                                        style={{
+                                          position: "absolute",
+                                          top: 0,
+                                          bottom: 0,
+                                          left: 0,
+                                          width: `${cropLeft}%`,
+                                          backgroundColor: "rgba(0, 0, 0, 0.55)",
+                                          backdropFilter: "blur(0.5px)",
+                                          pointerEvents: "none",
+                                          zIndex: 25,
+                                        }}
+                                      />
+                                      <div
+                                        style={{
+                                          position: "absolute",
+                                          top: 0,
+                                          bottom: 0,
+                                          right: 0,
+                                          width: `${cropRight}%`,
+                                          backgroundColor: "rgba(0, 0, 0, 0.55)",
+                                          backdropFilter: "blur(0.5px)",
+                                          pointerEvents: "none",
+                                          zIndex: 25,
+                                        }}
+                                      />
+                                      <div
+                                        style={{
+                                          position: "absolute",
+                                          top: 0,
+                                          height: `${cropTop}%`,
+                                          left: `${cropLeft}%`,
+                                          right: `${cropRight}%`,
+                                          backgroundColor: "rgba(0, 0, 0, 0.55)",
+                                          backdropFilter: "blur(0.5px)",
+                                          pointerEvents: "none",
+                                          zIndex: 25,
+                                        }}
+                                      />
+                                      <div
+                                        style={{
+                                          position: "absolute",
+                                          bottom: 0,
+                                          height: `${cropBottom}%`,
+                                          left: `${cropLeft}%`,
+                                          right: `${cropRight}%`,
+                                          backgroundColor: "rgba(0, 0, 0, 0.55)",
+                                          backdropFilter: "blur(0.5px)",
+                                          pointerEvents: "none",
+                                          zIndex: 25,
+                                        }}
+                                      />
+
+                                      {/* Border box outlined */}
+                                      <div
+                                        style={{
+                                          position: "absolute",
+                                          left: `${cropLeft}%`,
+                                          right: `${cropRight}%`,
+                                          top: `${cropTop}%`,
+                                          bottom: `${cropBottom}%`,
+                                          zIndex: 26,
+                                        }}
+                                        onMouseDown={(e) => {
+                                          e.stopPropagation();
+                                          setCropStartMouseCoords({
+                                            clientX: e.clientX,
+                                            clientY: e.clientY,
+                                            initialLeft: cropLeft,
+                                            initialTop: cropTop,
+                                            initialRight: cropRight,
+                                            initialBottom: cropBottom,
+                                          });
+                                          setIsDraggingCropBox(true);
+                                        }}
+                                        className="border-2 border-dashed border-accent shadow-[0_0_10px_rgba(255,138,0,0.4)] flex items-center justify-center cursor-move pointer-events-auto"
+                                      >
+                                        <div className="bg-accent text-black font-mono text-[9px] font-bold px-1.5 py-0.5 rounded shadow absolute top-1.5 left-1.5 select-none opacity-85">
+                                          Crop Area ({Math.round(100 - cropLeft - cropRight)}% x {Math.round(100 - cropTop - cropBottom)}%)
+                                        </div>
+                                      </div>
+                                    </>
+                                  )}
+
+                                  {page.deleted && (
+                                    <div className="absolute inset-0 bg-red-950/40 backdrop-blur-[1px] flex items-center justify-center text-red-400 font-mono text-xs">
+                                      Excluded
+                                    </div>
+                                  )}
+                                </div>
+                                
+                                {/* Action buttons */}
+                                <div className="flex items-center justify-between mt-2.5 pointer-events-none">
+                                  <span className="text-[10px] font-mono text-text-secondary font-semibold">
+                                    Page {page.index}
+                                  </span>
+                                  <div className="flex space-x-1.5 pointer-events-auto">
+                                    {tool.id === "organize-pdf" && (
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          const list = [...visualPages];
+                                          list[originalIdx].deleted = !list[originalIdx].deleted;
+                                          setVisualPages(list);
+                                        }}
+                                        className={`p-1 rounded cursor-pointer transition-colors duration-150 ${
+                                          page.deleted ? "bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20" : "bg-red-500/10 text-red-400 hover:bg-red-500/20"
+                                        }`}
+                                        title={page.deleted ? "Keep page" : "Exclude page"}
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                    {tool.id === "rotate-pdf" && (
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handlePageClick(originalIdx);
+                                        }}
+                                        className="p-1 rounded cursor-pointer bg-accent/10 text-accent hover:bg-accent/20 border border-accent/10 transition-colors duration-150"
+                                        title="Rotate page 90° Clockwise"
+                                      >
+                                        <RotateCw className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              </motion.div>
+                            );
+                          })}
+                          
+                          {((isAddPageNumbers && visualPages.length > 3) || ((isAddWatermark || isCropPdf) && visualPages.length > 1)) && (
+                            <div className="flex items-center justify-center select-none h-full min-h-[100px] py-2">
+                              <span className="text-3xl font-mono text-text-secondary/60 font-bold tracking-widest leading-none">...</span>
                             </div>
-                          </div>
-                        </motion.div>
+                          )}
+                        </>
                       );
-                    })}
+                    })()}
                   </AnimatePresence>
                 </div>
               )}
