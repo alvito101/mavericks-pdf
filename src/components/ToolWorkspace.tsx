@@ -70,6 +70,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
   const [pdfPageCount, setPdfPageCount] = useState<number>(0);
   const [pdfThumbnails, setPdfThumbnails] = useState<string[]>([]);
   const [thumbnailsLoading, setThumbnailsLoading] = useState<boolean>(false);
+  const [filePreviews, setFilePreviews] = useState<Record<string, { thumbnail: string; pagesCount: number }>>({});
   
   // Drag states
   const [isDragActive, setIsDragActive] = useState(false);
@@ -423,6 +424,55 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
 
     loadPdfDetails();
   }, [uploadedFiles]);
+
+  // Load previews for each file in Merge tool
+  useEffect(() => {
+    if (tool.id !== "merge-pdf") return;
+    if (uploadedFiles.length === 0) return;
+
+    const loadPreviewsForFiles = async () => {
+      try {
+        const pdfjsLib = await import("pdfjs-dist");
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "https://unpkg.com/pdfjs-dist@6.1.200/build/pdf.worker.min.mjs";
+
+        for (const file of uploadedFiles) {
+          if (file.type !== "application/pdf") continue;
+          const fileKey = `${file.name}_${file.size}_${file.lastModified}`;
+          if (filePreviews[fileKey]) continue; // Cached
+
+          const buffer = await file.arrayBuffer();
+          const loadingTask = pdfjsLib.getDocument({ data: buffer });
+          const pdf = await loadingTask.promise;
+          const pagesCount = pdf.numPages;
+
+          if (pagesCount > 0) {
+            const page = await pdf.getPage(1);
+            const viewport = page.getViewport({ scale: 0.25 });
+            const canvas = document.createElement("canvas");
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+              await page.render({
+                canvasContext: ctx,
+                viewport,
+                canvas,
+              }).promise;
+              const dataUrl = canvas.toDataURL("image/jpeg");
+              setFilePreviews(prev => ({
+                ...prev,
+                [fileKey]: { thumbnail: dataUrl, pagesCount }
+              }));
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Error generating PDF preview: ", err);
+      }
+    };
+
+    loadPreviewsForFiles();
+  }, [uploadedFiles, tool.id]);
 
   // Drag and Drop Handling
   const handleDrag = (e: React.DragEvent) => {
@@ -2239,7 +2289,14 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
         zip.file(fileName, out.blob);
       });
       const zipBlob = await zip.generateAsync({ type: "blob" });
-      downloadFile(zipBlob, `split_all_${Date.now()}.zip`);
+      
+      const firstBaseName = editedFilesListNames[0] || (outputFilesList[0] ? outputFilesList[0].name.replace(/\.[^/.]+$/, "") : "split");
+      const suffixRegex = /_(part|page)_\d+$/i;
+      const zipName = suffixRegex.test(firstBaseName)
+        ? firstBaseName.replace(suffixRegex, "_part_all.zip")
+        : `${firstBaseName}_part_all.zip`;
+
+      downloadFile(zipBlob, zipName);
     } catch (err) {
       console.error(err);
       alert("Failed to generate ZIP archive.");
@@ -2382,87 +2439,163 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
                   
                   {/* Files Display (Vertical list of full-width files, vertical connecting dots, drag highlights) */}
                   <div className="flex flex-col w-full pt-4">
-                    {uploadedFiles.map((file, idx) => (
-                      <React.Fragment key={idx}>
-                        {/* Drag and Drop File Widget */}
-                        <div
-                          draggable
-                          onDragStart={(e) => handleDragStart(e, idx)}
-                          onDragOver={(e) => handleDragOver(e, idx)}
-                          onDragLeave={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            const x = e.clientX;
-                            const y = e.clientY;
-                            if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) {
-                              setDragOverIdx(null);
-                            }
-                          }}
-                          onDrop={(e) => handleFileReorderDrop(e, idx)}
-                          onDragEnd={handleDragEnd}
-                          className={`flex items-center justify-between relative group select-none w-full cursor-grab active:cursor-grabbing p-4 rounded-xl border transition-all duration-300 ${
-                            draggedIdx === idx 
-                              ? "border-dashed border-white/10 bg-white/[0.02] opacity-40 scale-[0.98]" 
-                              : dragOverIdx === idx
-                              ? "border-2 border-dashed border-accent bg-accent/5 scale-[1.01] shadow-lg shadow-accent/10 z-10"
-                              : switchedIndices.includes(idx)
-                              ? "border border-accent/30 bg-accent/[0.03] scale-[1.002] shadow-sm shadow-accent/5 z-10 duration-500"
-                              : "border-white/5 bg-black/40 hover:border-white/10 hover:bg-black/60"
-                          }`}
-                        >
-                          {/* Hover Tooltip (Delayed) */}
-                          {draggedIdx !== idx && (
-                            <div className="absolute bottom-full mb-2.5 left-4 bg-black border border-white/10 text-white text-[10px] font-mono rounded-lg px-2.5 py-1.5 whitespace-normal pointer-events-none opacity-0 group-hover:opacity-100 transition-all duration-150 delay-0 group-hover:delay-[1200ms] shadow-2xl z-50 max-w-[400px] break-all">
-                              {file.name}
+                    {uploadedFiles.map((file, idx) => {
+                      const fileKey = `${file.name}_${file.size}_${file.lastModified}`;
+                      const preview = filePreviews[fileKey];
+                      const isMergeTool = tool.id === "merge-pdf";
+
+                      return (
+                        <React.Fragment key={idx}>
+                          {/* Drag and Drop File Widget */}
+                          <div
+                            draggable
+                            onDragStart={(e) => handleDragStart(e, idx)}
+                            onDragOver={(e) => handleDragOver(e, idx)}
+                            onDragLeave={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const x = e.clientX;
+                              const y = e.clientY;
+                              if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) {
+                                setDragOverIdx(null);
+                              }
+                            }}
+                            onDrop={(e) => handleFileReorderDrop(e, idx)}
+                            onDragEnd={handleDragEnd}
+                            className={`flex items-center justify-between relative group select-none w-full cursor-grab active:cursor-grabbing p-4 rounded-xl border transition-all duration-300 ${
+                              draggedIdx === idx 
+                                ? "border-dashed border-white/10 bg-white/[0.02] opacity-40 scale-[0.98]" 
+                                : dragOverIdx === idx
+                                ? "border-2 border-dashed border-accent bg-accent/5 scale-[1.01] shadow-lg shadow-accent/10 z-10"
+                                : switchedIndices.includes(idx)
+                                ? "border border-accent/30 bg-accent/[0.03] scale-[1.002] shadow-sm shadow-accent/5 z-10 duration-500"
+                                : "border-white/5 bg-black/40 hover:border-white/10 hover:bg-black/60"
+                            }`}
+                          >
+                            {/* Hover Tooltip (Delayed) */}
+                            {draggedIdx !== idx && (
+                              <div className="absolute bottom-full mb-2.5 left-4 bg-black border border-white/10 text-white text-[10px] font-mono rounded-lg px-2.5 py-1.5 whitespace-normal pointer-events-none opacity-0 group-hover:opacity-100 transition-all duration-150 delay-0 group-hover:delay-[1200ms] shadow-2xl z-50 max-w-[400px] break-all">
+                                {file.name}
+                              </div>
+                            )}
+
+                            {isMergeTool ? (
+                              <div className="flex items-center space-x-4 flex-grow truncate mr-4">
+                                {/* Small serial number bubble to the left of preview stack */}
+                                <div className="w-6 h-6 rounded-xl bg-accent text-black font-mono font-bold text-[10px] flex items-center justify-center shadow-lg shadow-accent/20 shrink-0">
+                                  {idx + 1}
+                                </div>
+
+                                {/* Visual 3D Stack container */}
+                                <div className="relative w-16 h-20 shrink-0 flex-none select-none">
+                                  {/* Page 3 (back-most, only if >= 3 pages) */}
+                                  {preview && preview.pagesCount >= 3 && (
+                                    <div className="absolute inset-0 bg-[#252529] rounded-lg border border-white/5 shadow-md transform translate-x-2 -translate-y-2 rotate-6 opacity-40 transition-all duration-300 group-hover:translate-x-3.5 group-hover:-translate-y-3 group-hover:rotate-12" />
+                                  )}
+                                  {/* Page 2 (middle, only if >= 2 pages) */}
+                                  {preview && preview.pagesCount >= 2 && (
+                                    <div className="absolute inset-0 bg-[#2d2d33] rounded-lg border border-white/10 shadow-lg transform translate-x-1 -translate-y-1 rotate-3 opacity-70 transition-all duration-300 group-hover:translate-x-2 group-hover:-translate-y-2 group-hover:rotate-6" />
+                                  )}
+                                  {/* Page 1 (front-most) */}
+                                  <div className="absolute inset-0 bg-[#323238] rounded-lg border border-white/15 shadow-2xl overflow-hidden transform transition-all duration-300 group-hover:scale-[1.03] flex items-center justify-center">
+                                    {preview ? (
+                                      <img
+                                        src={preview.thumbnail}
+                                        alt={`PDF ${idx + 1} Preview`}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    ) : (
+                                      <div className="w-full h-full bg-white/5 flex items-center justify-center animate-pulse">
+                                        <FileText className="w-6 h-6 text-accent/50" />
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="truncate flex-grow">
+                                  {draggedIdx !== idx ? (
+                                    <p className="font-mono text-xs text-white font-medium truncate">
+                                      {file.name}
+                                    </p>
+                                  ) : (
+                                    <div className="h-4 w-32 bg-white/5 rounded animate-pulse" />
+                                  )}
+                                  <div className="flex items-center gap-3 mt-1.5 text-[9px] text-text-secondary font-mono font-bold">
+                                    <span className="px-1.5 py-0.5 rounded bg-white/5 border border-white/5">
+                                      {(file.size / (1024 * 1024)).toFixed(2)} MB
+                                    </span>
+                                    {preview && (
+                                      <span className="px-1.5 py-0.5 rounded bg-accent/10 border border-accent/10 text-accent">
+                                        {preview.pagesCount} {preview.pagesCount === 1 ? "page" : "pages"}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center space-x-4 flex-grow truncate mr-4">
+                                {/* Small serial number bubble */}
+                                <div className="w-6 h-6 rounded-xl bg-accent text-black font-mono font-bold text-[10px] flex items-center justify-center shadow-lg shadow-accent/20 shrink-0">
+                                  {idx + 1}
+                                </div>
+
+                                <div className="p-2 rounded-xl bg-white/5 text-accent shrink-0">
+                                  <FileText className="w-5 h-5" />
+                                </div>
+
+                                <div className="truncate flex-grow">
+                                  {draggedIdx !== idx ? (
+                                    <p className="font-mono text-xs text-white font-medium truncate">
+                                      {file.name}
+                                    </p>
+                                  ) : (
+                                    <div className="h-4 w-32 bg-white/5 rounded animate-pulse" />
+                                  )}
+                                  <p className="text-[9px] text-text-secondary mt-0.5 font-mono">
+                                    {(file.size / (1024 * 1024)).toFixed(2)} MB
+                                  </p>
+                                </div>
+                              </div>
+                            )}
+                            
+                            {/* Hover X remove action */}
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeFile(idx);
+                              }}
+                              className="p-1.5 rounded bg-black/40 hover:bg-red-500/20 text-text-secondary hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                              title="Remove file"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {/* Dotted Connecting Line below card */}
+                          {idx < uploadedFiles.length - 1 && (
+                            <div className="flex flex-col items-center justify-center my-3.5 w-full shrink-0">
+                              {isMergeTool ? (
+                                <svg className="w-6 h-10 text-accent/40" viewBox="0 0 24 40" fill="none">
+                                  <path
+                                    d="M12 0V40"
+                                    stroke="currentColor"
+                                    strokeWidth="2.5"
+                                    strokeLinecap="round"
+                                    strokeDasharray="4 6"
+                                    className="animate-flow-dots"
+                                  />
+                                </svg>
+                              ) : (
+                                <div className="flex flex-col items-center justify-center gap-1 py-1 w-full shrink-0">
+                                  <span className="w-[3px] h-[3px] rounded-full bg-white/30 block"></span>
+                                  <span className="w-[3px] h-[3px] rounded-full bg-white/20 block"></span>
+                                  <span className="w-[3px] h-[3px] rounded-full bg-white/10 block"></span>
+                                </div>
+                              )}
                             </div>
                           )}
-
-                          <div className="flex items-center space-x-4 flex-grow truncate mr-4">
-                            {/* Small serial number bubble */}
-                            <div className="w-6 h-6 rounded-xl bg-accent text-black font-mono font-bold text-[10px] flex items-center justify-center shadow-lg shadow-accent/20 shrink-0">
-                              {idx + 1}
-                            </div>
-
-                            <div className="p-2 rounded-xl bg-white/5 text-accent shrink-0">
-                              <FileText className="w-5 h-5" />
-                            </div>
-
-                            <div className="truncate flex-grow">
-                              {draggedIdx !== idx ? (
-                                <p className="font-mono text-xs text-white font-medium truncate">
-                                  {file.name}
-                                </p>
-                              ) : (
-                                <div className="h-4 w-32 bg-white/5 rounded animate-pulse" />
-                              )}
-                              <p className="text-[9px] text-text-secondary mt-0.5 font-mono">
-                                {(file.size / (1024 * 1024)).toFixed(2)} MB
-                              </p>
-                            </div>
-                          </div>
-                          
-                          {/* Hover X remove action */}
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              removeFile(idx);
-                            }}
-                            className="p-1.5 rounded bg-black/40 hover:bg-red-500/20 text-text-secondary hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
-                            title="Remove file"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        {/* Dotted Connecting Line below card */}
-                        {idx < uploadedFiles.length - 1 && (
-                          <div className="flex flex-col items-center justify-center my-2 gap-1 py-1 w-full shrink-0">
-                            <span className="w-[3px] h-[3px] rounded-full bg-white/30 block"></span>
-                            <span className="w-[3px] h-[3px] rounded-full bg-white/20 block"></span>
-                            <span className="w-[3px] h-[3px] rounded-full bg-white/10 block"></span>
-                          </div>
-                        )}
-                      </React.Fragment>
-                    ))}
+                        </React.Fragment>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -2542,7 +2675,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
                           {tool.id === "organize-pdf" && isTargeted && dragOverPage && (
                             <div
                               className={`absolute top-0 bottom-0 w-1.5 bg-accent shadow-[0_0_10px_#FF8A00] z-20 transition-all rounded-full ${
-                                dragOverPage.position === "left" ? "-left-1" : "-right-1"
+                                dragOverPage.position === "left" ? "-left-[11px]" : "-right-[11px]"
                               }`}
                             />
                           )}

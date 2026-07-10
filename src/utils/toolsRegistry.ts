@@ -67,13 +67,13 @@ export const toolsRegistry: Tool[] = [
   {
     id: "organize-pdf",
     name: "Organize PDF",
-    description: "Reorder, rotate, and delete pages visually in a page layout editor.",
+    description: "Reorder and delete pages visually in a page layout editor.",
     category: CATEGORIES.ORGANIZE,
     iconName: "LayoutGrid",
     path: "/tools/organize-pdf",
     isFunctional: true,
     tagline: "Reorder and organize pages visually.",
-    instructions: "Drag to reorder, click to rotate, or trash pages in my visual page organizer."
+    instructions: "Drag to reorder or trash pages in my visual page organizer."
   },
   {
     id: "scan-to-pdf",

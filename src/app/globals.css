@@ -252,3 +252,15 @@ input:focus, textarea:focus, select:focus {
     margin-top: 10px;
   }
 }
+
+/* Animated flow dots for PDF merge pipeline */
+@keyframes flow-dots {
+  to {
+    stroke-dashoffset: -20px;
+  }
+}
+
+.animate-flow-dots {
+  animation: flow-dots 1.2s linear infinite;
+}
+
