@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useMemo, useEffect } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Search, ArrowRight, Grid, LayoutGrid, Star } from "lucide-react";
 import { toolsRegistry, CATEGORIES, Tool } from "@/utils/toolsRegistry";
@@ -10,6 +11,11 @@ export const ToolGrid = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     const handleShowToast = (e: Event) => {
@@ -271,67 +277,70 @@ export const ToolGrid = () => {
         </AnimatePresence>
       </div>
 
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: -50, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            transition={{ type: "spring", stiffness: 350, damping: 25 }}
-            style={{
-              position: "fixed",
-              top: "32px",
-              right: "32px",
-              zIndex: 9999,
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-              padding: "16px 20px",
-              borderRadius: "14px",
-              background: "rgba(23, 23, 26, 0.92)",
-              backdropFilter: "blur(12px)",
-              border: "1px solid rgba(255, 122, 0, 0.3)",
-              boxShadow: "0 10px 30px rgba(255, 122, 0, 0.08), 0 0 20px rgba(0, 0, 0, 0.5)",
-              color: "#fff",
-              fontFamily: "var(--font-mono), monospace",
-              fontSize: "11px",
-              maxWidth: "380px",
-            }}
-          >
-            <div style={{
-              width: "28px",
-              height: "28px",
-              borderRadius: "8px",
-              background: "rgba(255, 122, 0, 0.15)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-            }}>
-              <Star style={{ width: 14, height: 14, color: "#FF7A00", fill: "#FF7A00" }} />
-            </div>
-            <div style={{ flex: 1, lineHeight: 1.4 }}>
-              {toast.message}
-            </div>
-            <button
-              onClick={() => setToast(null)}
+      {mounted && typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              initial={{ opacity: 0, x: 40, scale: 0.98 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 20, scale: 0.98 }}
+              transition={{ type: "spring", stiffness: 300, damping: 28 }}
               style={{
-                background: "none",
-                border: "none",
-                color: "#8E8E93",
-                cursor: "pointer",
-                padding: "4px",
-                fontSize: "14px",
-                lineHeight: 1,
+                position: "fixed",
+                bottom: "32px",
+                right: "32px",
+                zIndex: 99999,
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                padding: "16px 20px",
+                borderRadius: "14px",
+                background: "rgba(23, 23, 26, 0.92)",
+                backdropFilter: "blur(12px)",
+                border: "1px solid rgba(255, 122, 0, 0.3)",
+                boxShadow: "0 10px 30px rgba(255, 122, 0, 0.08), 0 0 20px rgba(0, 0, 0, 0.5)",
+                color: "#fff",
+                fontFamily: "var(--font-mono), monospace",
+                fontSize: "11px",
+                maxWidth: "380px",
               }}
-              onMouseEnter={e => e.currentTarget.style.color = "#fff"}
-              onMouseLeave={e => e.currentTarget.style.color = "#8E8E93"}
             >
-              ✕
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <div style={{
+                width: "28px",
+                height: "28px",
+                borderRadius: "8px",
+                background: "rgba(255, 122, 0, 0.15)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}>
+                <Star style={{ width: 14, height: 14, color: "#FF7A00", fill: "#FF7A00" }} />
+              </div>
+              <div style={{ flex: 1, lineHeight: 1.4 }}>
+                {toast.message}
+              </div>
+              <button
+                onClick={() => setToast(null)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "#8E8E93",
+                  cursor: "pointer",
+                  padding: "4px",
+                  fontSize: "14px",
+                  lineHeight: 1,
+                }}
+                onMouseEnter={e => e.currentTarget.style.color = "#fff"}
+                onMouseLeave={e => e.currentTarget.style.color = "#8E8E93"}
+              >
+                ✕
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </section>
   );
 };

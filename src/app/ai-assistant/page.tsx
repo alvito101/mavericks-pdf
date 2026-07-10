@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { AiAssistant } from "@/components/AiAssistant";
 import { Footer } from "@/components/Footer";
@@ -61,17 +60,7 @@ export default function AiAssistantPage() {
       />
 
       {/* Header navigation / Back button */}
-      {showChatUI ? (
-        <div style={{ position: "absolute", top: "16px", right: "24px", zIndex: 100 }}>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#1e1e22]/90 border border-white/10 text-white font-mono text-xs font-semibold hover:bg-white/5 hover:border-white/20 hover:text-accent transition-all duration-150 cursor-pointer shadow-lg shadow-black/20"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Home</span>
-          </Link>
-        </div>
-      ) : (
+      {showChatUI ? null : (
         <div style={{ position: "relative", zIndex: 10 }}>
           <Navbar />
         </div>
@@ -80,7 +69,7 @@ export default function AiAssistantPage() {
       {/* Chat workspace — grows to fill remaining space */}
       <main
         className={`flex-grow min-h-0 relative z-1 flex flex-col ${
-          showChatUI ? "lg:overflow-hidden" : ""
+          showChatUI ? "lg:overflow-hidden" : "min-h-[calc(100vh-64px)]"
         }`}
         style={{
           padding: "20px 0 24px",

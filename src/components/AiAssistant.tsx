@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useState, useRef, useCallback, useEffect } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Upload,
   Send,
@@ -19,6 +22,8 @@ import {
   Globe,
   ArrowRight,
   Info,
+  ArrowLeft,
+  Trash2,
 } from "lucide-react";
 import {
   detectBackend,
@@ -269,8 +274,8 @@ const BackendChoiceScreen = ({
       </div>
     </div>
 
-    {/* Two option cards */}
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "20px" }}>
+    {/* Two option cards stacked vertically */}
+    <div style={{ display: "flex", flexDirection: "column", gap: "14px", marginBottom: "20px" }}>
 
       {/* Card 1: Ollama */}
       <button
@@ -287,6 +292,7 @@ const BackendChoiceScreen = ({
           display: "flex",
           flexDirection: "column",
           gap: "10px",
+          width: "100%",
         }}
         onMouseEnter={e => {
           (e.currentTarget as HTMLElement).style.background = "rgba(255,122,0,0.1)";
@@ -309,6 +315,13 @@ const BackendChoiceScreen = ({
         </div>
       </button>
 
+      {/* Modern OR Separator Line */}
+      <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "6px 0", userSelect: "none" }}>
+        <div style={{ flex: 1, height: "1px", background: "rgba(255, 255, 255, 0.08)" }} />
+        <span style={{ fontSize: "10px", color: "#8E8E93", fontFamily: "var(--font-mono), monospace", fontWeight: 700 }}>OR</span>
+        <div style={{ flex: 1, height: "1px", background: "rgba(255, 255, 255, 0.08)" }} />
+      </div>
+
       {/* Card 2: WebLLM */}
       <button
         id="ai-choose-webllm"
@@ -325,6 +338,7 @@ const BackendChoiceScreen = ({
           flexDirection: "column",
           gap: "10px",
           opacity: webGPUAvailable ? 1 : 0.5,
+          width: "100%",
         }}
         onMouseEnter={e => {
           if (webGPUAvailable) {
@@ -374,10 +388,10 @@ const OllamaSetupSteps = ({ onRetry, onBack }: { onRetry: () => void; onBack: ()
 
     <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "20px" }}>
       {[
-        { step: 1, text: "Download Ollama", sub: "Free, runs as a macOS/Windows/Linux menu bar app", link: "https://ollama.com", linkLabel: "ollama.com ↗" },
-        { step: 2, text: "Install and launch it", sub: "Drag to Applications and open. It will appear in your menu bar." },
-        { step: 3, text: "Pull the AI model", sub: "Open Terminal and run this command:", code: "ollama pull llama3.2:3b" },
-        { step: 4, text: "Come back and click Retry", sub: "Ollama starts automatically. Click the button below to reconnect." },
+        { step: 1, text: "Download Ollama", sub: "Free and open-source local model runner for macOS, Windows, and Linux.", link: "https://ollama.com", linkLabel: "ollama.com ↗" },
+        { step: 2, text: "Install and launch it", sub: "Run the downloaded installer and launch the app. It will run in your system tray or background." },
+        { step: 3, text: "Pull the AI model", sub: "Open your Terminal, Command Prompt, or PowerShell and run:", code: "ollama pull llama3.2:3b" },
+        { step: 4, text: "Come back and click Retry", sub: "Verify Ollama is running, then click the button below to connect." },
       ].map(({ step, text, sub, link, linkLabel, code }) => (
         <div
           key={step}
@@ -469,10 +483,145 @@ export const AiAssistant = ({
   const [forceWebLLM, setForceWebLLM] = useState(false);
   // "pending" = user hasn't chosen yet | "ollama" = showing ollama steps | "webllm" = use webllm
   const [backendChoice, setBackendChoice] = useState<"pending" | "ollama" | "webllm">("pending");
+  const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const [dismissedWebGPUInfo, setDismissedWebGPUInfo] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [isModelCached, setIsModelCached] = useState<boolean | null>(null);
+  const [isDownloadingCache, setIsDownloadingCache] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<string | null>(null);
+
+
+
+  const handleClearChat = () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
+    setMessages([]);
+    setUploadedFiles([]);
+    setConfirmClear(false);
+    
+    window.dispatchEvent(
+      new CustomEvent("show-toast", {
+        detail: {
+          message: "Chat and files cleared successfully.",
+          type: "success",
+        },
+      })
+    );
+  };
+
+  useEffect(() => {
+    if (confirmClear) {
+      const timer = setTimeout(() => {
+        setConfirmClear(false);
+      }, 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [confirmClear]);
+
+  const handleDownloadCache = async () => {
+    setIsDownloadingCache(true);
+    setDownloadProgress("Initializing model download...");
+    try {
+      const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
+      const engine = await CreateMLCEngine("Llama-3.2-3B-Instruct-q4f16_1-MLC", {
+        initProgressCallback: (info) => {
+          setDownloadProgress(info.text);
+        },
+      });
+      await engine.unload();
+      setIsModelCached(true);
+      setDownloadProgress("Download completed successfully!");
+      setTimeout(() => setDownloadProgress(null), 3000);
+      
+      window.dispatchEvent(
+        new CustomEvent("show-toast", {
+          detail: {
+            message: "Model successfully cached.",
+            type: "success",
+          },
+        })
+      );
+    } catch (err: any) {
+      console.error(err);
+      setDownloadProgress(`Error: ${err.message || "Download failed"}`);
+    } finally {
+      setIsDownloadingCache(false);
+    }
+  };
+
+  const handleDeleteCache = async () => {
+    if (typeof window === "undefined") return;
+    try {
+      if (window.caches) {
+        const keys = await window.caches.keys();
+        for (const key of keys) {
+          if (key.toLowerCase().includes("webllm")) {
+            await window.caches.delete(key);
+          }
+        }
+      }
+      if (window.indexedDB && window.indexedDB.databases) {
+        const dbs = await window.indexedDB.databases();
+        for (const db of dbs) {
+          if (db.name && db.name.toLowerCase().includes("webllm")) {
+            window.indexedDB.deleteDatabase(db.name);
+          }
+        }
+      }
+      setIsModelCached(false);
+      window.dispatchEvent(
+        new CustomEvent("show-toast", {
+          detail: {
+            message: "Model cache successfully deleted from browser.",
+            type: "success",
+          },
+        })
+      );
+    } catch (err: any) {
+      console.error("Failed to delete cache:", err);
+      window.dispatchEvent(
+        new CustomEvent("show-toast", {
+          detail: {
+            message: `Failed to delete cache: ${err.message}`,
+            type: "error",
+          },
+        })
+      );
+    }
+  };
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const handleShowToast = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      setToast({
+        message: customEvent.detail.message,
+        type: customEvent.detail.type || "info",
+      });
+    };
+    window.addEventListener("show-toast", handleShowToast);
+    return () => window.removeEventListener("show-toast", handleShowToast);
+  }, []);
+
+  useEffect(() => {
+    if (toast) {
+      const timer = setTimeout(() => {
+        setToast(null);
+      }, 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [toast]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
 
   // Detect backend on mount
   useEffect(() => {
@@ -500,6 +649,22 @@ export const AiAssistant = ({
   }, [messages]);
 
   const effectiveBackend: BackendType = forceWebLLM ? "webllm" : backend ?? "none";
+
+  useEffect(() => {
+    if (effectiveBackend === "webllm") {
+      const checkCache = async () => {
+        try {
+          const { hasModelInCache } = await import("@mlc-ai/web-llm");
+          const cached = await hasModelInCache("Llama-3.2-3B-Instruct-q4f16_1-MLC");
+          setIsModelCached(cached);
+        } catch (err) {
+          console.error("Cache check failed:", err);
+          setIsModelCached(false);
+        }
+      };
+      checkCache();
+    }
+  }, [effectiveBackend]);
 
   // ─── File Upload ──────────────────────────────────────────────────────────
 
@@ -794,7 +959,14 @@ export const AiAssistant = ({
                     setBackend("ollama");
                     setBackendChoice("pending");
                   } else {
-                    alert("Ollama not detected yet — make sure it's running and the model is pulled, then try again.");
+                    window.dispatchEvent(
+                      new CustomEvent("show-toast", {
+                        detail: {
+                          message: "Ollama not detected yet — make sure it's running and the model is pulled, then try again.",
+                          type: "warning",
+                        },
+                      })
+                    );
                   }
                 }}
               />
@@ -819,6 +991,36 @@ export const AiAssistant = ({
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <Link
+                  href="/"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: "36px",
+                    height: "36px",
+                    borderRadius: "10px",
+                    background: "rgba(255, 255, 255, 0.04)",
+                    border: "1px solid rgba(255, 255, 255, 0.08)",
+                    color: "#8E8E93",
+                    cursor: "pointer",
+                    transition: "all 0.15s ease",
+                    marginRight: "4px",
+                  }}
+                  onMouseEnter={e => {
+                    e.currentTarget.style.color = "#FF7A00";
+                    e.currentTarget.style.borderColor = "rgba(255, 122, 0, 0.3)";
+                    e.currentTarget.style.background = "rgba(255, 122, 0, 0.04)";
+                  }}
+                  onMouseLeave={e => {
+                    e.currentTarget.style.color = "#8E8E93";
+                    e.currentTarget.style.borderColor = "rgba(255, 255, 255, 0.08)";
+                    e.currentTarget.style.background = "rgba(255, 255, 255, 0.04)";
+                  }}
+                  title="Back to Home"
+                >
+                  <ArrowLeft style={{ width: "18px", height: "18px" }} />
+                </Link>
                 <div
                   style={{
                     width: "36px",
@@ -851,24 +1053,6 @@ export const AiAssistant = ({
 
               <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                 {backendChecked && <BackendBadge backend={effectiveBackend} />}
-                {messages.length > 0 && (
-                  <button
-                    id="ai-clear-chat"
-                    onClick={() => setMessages([])}
-                    style={{
-                      padding: "4px 8px",
-                      borderRadius: "6px",
-                      background: "transparent",
-                      border: "1px solid rgba(255,255,255,0.08)",
-                      color: "#8E8E93",
-                      fontSize: "10px",
-                      fontFamily: "var(--font-mono), monospace",
-                      cursor: "pointer",
-                    }}
-                  >
-                    Clear
-                  </button>
-                )}
               </div>
             </div>
 
@@ -877,15 +1061,49 @@ export const AiAssistant = ({
                 <div>
                   <div
                     style={{
-                      fontSize: "10px",
-                      color: "#8E8E93",
-                      fontFamily: "var(--font-mono), monospace",
-                      textTransform: "uppercase",
-                      letterSpacing: "0.08em",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
                       marginBottom: "8px",
                     }}
                   >
-                    Loaded Files ({uploadedFiles.length})
+                    <div
+                      style={{
+                        fontSize: "10px",
+                        color: "#8E8E93",
+                        fontFamily: "var(--font-mono), monospace",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.08em",
+                      }}
+                    >
+                      Loaded Files ({uploadedFiles.length})
+                    </div>
+                    <button
+                      onClick={() => setUploadedFiles([])}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "rgba(255, 77, 77, 0.8)",
+                        fontSize: "9px",
+                        fontFamily: "var(--font-mono), monospace",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.08em",
+                        cursor: "pointer",
+                        padding: "2px 6px",
+                        borderRadius: "4px",
+                        transition: "all 0.15s ease",
+                      }}
+                      onMouseEnter={e => {
+                        e.currentTarget.style.color = "#ff4d4d";
+                        e.currentTarget.style.background = "rgba(255, 77, 77, 0.08)";
+                      }}
+                      onMouseLeave={e => {
+                        e.currentTarget.style.color = "rgba(255, 77, 77, 0.8)";
+                        e.currentTarget.style.background = "none";
+                      }}
+                    >
+                      Clear All
+                    </button>
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                     {uploadedFiles.map((f) => (
@@ -904,44 +1122,45 @@ export const AiAssistant = ({
                         }}
                       >
                         <FileText style={{ width: 12, height: 12, color: "#FF7A00", flexShrink: 0 }} />
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <span style={{ color: "#FF7A00", fontWeight: 700 }}>{f.label}</span>
+                         <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "6px" }}>
+                          <span style={{ color: "#FF7A00", fontWeight: 700, flexShrink: 0 }}>{f.label}</span>
                           <span
                             style={{
                               color: "#8E8E93",
-                              marginLeft: "6px",
                               fontSize: "10px",
-                              display: "inline-block",
-                              maxWidth: "140px",
                               overflow: "hidden",
                               textOverflow: "ellipsis",
                               whiteSpace: "nowrap",
-                              verticalAlign: "middle",
                             }}
                             title={f.file.name}
                           >
                             {f.file.name}
                           </span>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
                           {f.pageCount > 0 && (
-                            <span style={{ color: "#8E8E93", marginLeft: "4px", fontSize: "10px" }}>
-                              · {f.pageCount}p
+                            <span style={{ color: "#8E8E93", fontSize: "10px" }}>
+                              {f.pageCount}p
                             </span>
                           )}
+                          <button
+                            onClick={() => removeFile(f.label)}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              padding: "2px",
+                              cursor: "pointer",
+                              color: "#8E8E93",
+                              display: "flex",
+                              alignItems: "center",
+                              transition: "color 0.15s ease",
+                            }}
+                            onMouseEnter={e => e.currentTarget.style.color = "#ff4d4d"}
+                            onMouseLeave={e => e.currentTarget.style.color = "#8E8E93"}
+                          >
+                            <X style={{ width: 12, height: 12 }} />
+                          </button>
                         </div>
-                        <button
-                          onClick={() => removeFile(f.label)}
-                          style={{
-                            background: "none",
-                            border: "none",
-                            padding: "2px",
-                            cursor: "pointer",
-                            color: "#8E8E93",
-                            display: "flex",
-                            alignItems: "center",
-                          }}
-                        >
-                          <X style={{ width: 12, height: 12 }} />
-                        </button>
                       </div>
                     ))}
                     <button
@@ -1033,15 +1252,164 @@ export const AiAssistant = ({
                 onChange={handleFileInput}
               />
             </div>
+
+            {/* Bottom Actions Area */}
+            <div
+              style={{
+                marginTop: "16px",
+                paddingTop: "16px",
+                borderTop: "1px solid rgba(255, 255, 255, 0.06)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+                flexShrink: 0,
+              }}
+            >
+              {/* Cache controls (only shown for WebLLM backend) */}
+              {effectiveBackend === "webllm" && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  <div style={{ fontSize: "10px", color: "#8E8E93", fontFamily: "var(--font-mono), monospace", textTransform: "uppercase", letterSpacing: "0.08em" }}>
+                    In-Browser AI Cache
+                  </div>
+                  
+                  {downloadProgress && (() => {
+                    const isSuccess = downloadProgress.toLowerCase().includes("success");
+                    return (
+                      <div style={{
+                        fontSize: "10px",
+                        fontFamily: "var(--font-mono), monospace",
+                        color: isSuccess ? "#4ade80" : "#818cf8",
+                        padding: "8px",
+                        background: isSuccess ? "rgba(34, 197, 94, 0.08)" : "rgba(99, 102, 241, 0.08)",
+                        border: isSuccess ? "1px solid rgba(34, 197, 94, 0.25)" : "1px solid rgba(99, 102, 241, 0.2)",
+                        borderRadius: "6px",
+                        lineHeight: 1.4,
+                        wordBreak: "break-all",
+                        transition: "all 0.3s ease",
+                      }}>
+                        {downloadProgress}
+                      </div>
+                    );
+                  })()}
+
+                  <div style={{ display: "flex", gap: "8px" }}>
+                    <button
+                      onClick={handleDownloadCache}
+                      disabled={isModelCached === true || isDownloadingCache}
+                      style={{
+                        flex: 1,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: "6px",
+                        padding: "10px",
+                        borderRadius: "8px",
+                        background: isModelCached === true 
+                          ? "rgba(255, 255, 255, 0.02)" 
+                          : "linear-gradient(135deg, #FF7A00, #FF9A00)",
+                        border: isModelCached === true
+                          ? "1px solid rgba(255, 255, 255, 0.08)"
+                          : "none",
+                        color: isModelCached === true ? "#8E8E93" : "#000",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                        fontFamily: "var(--font-mono), monospace",
+                        cursor: (isModelCached === true || isDownloadingCache) ? "not-allowed" : "pointer",
+                        boxShadow: isModelCached === true ? "none" : "0 4px 12px rgba(255, 122, 0, 0.2)",
+                        transition: "all 0.15s ease",
+                      }}
+                    >
+                      <Download style={{ width: 12, height: 12 }} />
+                      <span>{isModelCached === true ? "Model Cached" : isDownloadingCache ? "Downloading..." : "Pre-download Model"}</span>
+                    </button>
+
+                    {isModelCached === true && (
+                      <button
+                        onClick={handleDeleteCache}
+                        style={{
+                          padding: "10px 12px",
+                          borderRadius: "8px",
+                          background: "rgba(255, 77, 77, 0.06)",
+                          border: "1px solid rgba(255, 77, 77, 0.2)",
+                          color: "#ff4d4d",
+                          fontSize: "11px",
+                          fontWeight: 700,
+                          fontFamily: "var(--font-mono), monospace",
+                          cursor: "pointer",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          transition: "all 0.15s ease",
+                        }}
+                        onMouseEnter={e => {
+                          e.currentTarget.style.background = "rgba(255, 77, 77, 0.12)";
+                          e.currentTarget.style.borderColor = "rgba(255, 77, 77, 0.35)";
+                        }}
+                        onMouseLeave={e => {
+                          e.currentTarget.style.background = "rgba(255, 77, 77, 0.06)";
+                          e.currentTarget.style.borderColor = "rgba(255, 77, 77, 0.2)";
+                        }}
+                        title="Delete Cached Model"
+                      >
+                        <Trash2 style={{ width: 12, height: 12 }} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Clear and Start New Chat Button */}
+              <button
+                onClick={handleClearChat}
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "8px",
+                  padding: "11px",
+                  borderRadius: "10px",
+                  background: confirmClear 
+                    ? "rgba(255, 77, 77, 0.15)"
+                    : "rgba(255, 255, 255, 0.03)",
+                  border: confirmClear
+                    ? "1px solid rgba(255, 77, 77, 0.35)"
+                    : "1px solid rgba(255, 255, 255, 0.06)",
+                  color: confirmClear ? "#ff4d4d" : "#8E8E93",
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  fontFamily: "var(--font-mono), monospace",
+                  cursor: "pointer",
+                  transition: "all 0.2s ease",
+                }}
+                onMouseEnter={e => {
+                  if (!confirmClear) {
+                    e.currentTarget.style.background = "rgba(255, 255, 255, 0.06)";
+                    e.currentTarget.style.borderColor = "rgba(255, 255, 255, 0.12)";
+                    e.currentTarget.style.color = "#fff";
+                  }
+                }}
+                onMouseLeave={e => {
+                  if (!confirmClear) {
+                    e.currentTarget.style.background = "rgba(255, 255, 255, 0.03)";
+                    e.currentTarget.style.borderColor = "rgba(255, 255, 255, 0.06)";
+                    e.currentTarget.style.color = "#8E8E93";
+                  }
+                }}
+              >
+                <RotateCcw style={{ width: 12, height: 12 }} />
+                <span>{confirmClear ? "Click again to confirm clear" : "Clear and Start New Chat"}</span>
+              </button>
+            </div>
           </div>
 
           {/* Right Column: Chat area */}
           <div className="ai-right-column">
             {/* WebGPU Warning & switcher link */}
-            {showWebGPUWarning && (
+            {showWebGPUWarning && !dismissedWebGPUInfo && (
               <div
                 style={{
-                  padding: "10px 14px",
+                  padding: "10px 36px 10px 14px",
                   borderRadius: "8px",
                   background: "rgba(99,102,241,0.08)",
                   border: "1px solid rgba(99,102,241,0.2)",
@@ -1053,8 +1421,37 @@ export const AiAssistant = ({
                   flexDirection: "column",
                   gap: "6px",
                   flexShrink: 0,
+                  position: "relative",
                 }}
               >
+                <button
+                  onClick={() => setDismissedWebGPUInfo(true)}
+                  style={{
+                    position: "absolute",
+                    top: "8px",
+                    right: "8px",
+                    background: "none",
+                    border: "none",
+                    color: "#ff4d4d",
+                    cursor: "pointer",
+                    padding: "4px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: "6px",
+                    transition: "all 0.15s ease",
+                  }}
+                  onMouseEnter={e => {
+                    e.currentTarget.style.color = "#ff1a1a";
+                    e.currentTarget.style.background = "rgba(255, 77, 77, 0.15)";
+                  }}
+                  onMouseLeave={e => {
+                    e.currentTarget.style.color = "#ff4d4d";
+                    e.currentTarget.style.background = "none";
+                  }}
+                >
+                  <X style={{ width: 12, height: 12 }} />
+                </button>
                 <div style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
                   <Info style={{ width: 13, height: 13, flexShrink: 0, marginTop: "1px" }} />
                   <span>
@@ -1492,44 +1889,87 @@ export const AiAssistant = ({
                 border: "1px solid rgba(255,255,255,0.08)",
                 display: "flex",
                 gap: "10px",
-                alignItems: "flex-end",
+                alignItems: "center",
                 backdropFilter: "blur(8px)",
                 boxShadow: "0 -4px 24px rgba(0,0,0,0.3)",
               }}
             >
-              <textarea
-                ref={textareaRef}
-                id="ai-chat-input"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={
-                  uploadedFiles.length === 0
-                    ? "Upload PDFs first, then describe what to do…"
-                    : "e.g. Remove pages 4, 5, 6 from PDF 2 then merge all PDFs…"
-                }
-                disabled={isProcessing}
-                rows={1}
-                style={{
-                  flex: 1,
-                  background: "transparent",
-                  border: "none",
-                  outline: "none",
-                  color: "#fff",
-                  fontSize: "13px",
-                  fontFamily: "var(--font-mono), monospace",
-                  resize: "none",
-                  lineHeight: 1.6,
-                  maxHeight: "120px",
-                  overflowY: "auto",
-                  opacity: isProcessing ? 0.5 : 1,
-                }}
-                onInput={(e) => {
-                  const el = e.target as HTMLTextAreaElement;
-                  el.style.height = "auto";
-                  el.style.height = Math.min(el.scrollHeight, 120) + "px";
-                }}
-              />
+              <div style={{ flex: 1, position: "relative", minHeight: "20px", display: "flex", overflow: "hidden" }}>
+                {/* Backdrop containing highlighted text */}
+                <div
+                  ref={backdropRef}
+                  className="no-scrollbar"
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    pointerEvents: "none",
+                    color: "#fff",
+                    fontSize: "13px",
+                    fontFamily: "var(--font-mono), monospace",
+                    lineHeight: "1.6",
+                    padding: "0",
+                    margin: "0",
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-word",
+                    overflowY: "auto",
+                    overflowX: "hidden",
+                    opacity: input ? 1 : 0,
+                    zIndex: 1,
+                  }}
+                >
+                  {highlightText(input)}
+                </div>
+
+                {/* Actual interactive textarea */}
+                <textarea
+                  ref={textareaRef}
+                  id="ai-chat-input"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  onScroll={(e) => {
+                    if (backdropRef.current) {
+                      backdropRef.current.scrollTop = e.currentTarget.scrollTop;
+                    }
+                  }}
+                  className="no-scrollbar"
+                  placeholder={
+                    uploadedFiles.length === 0
+                      ? "Upload PDFs first, then describe what to do…"
+                      : "e.g. Remove pages 4, 5, 6 from PDF 2 then merge all PDFs…"
+                  }
+                  disabled={isProcessing}
+                  rows={1}
+                  style={{
+                    width: "100%",
+                    background: "transparent",
+                    border: "none",
+                    outline: "none",
+                    color: input ? "transparent" : "#fff",
+                    caretColor: "#fff",
+                    fontSize: "13px",
+                    fontFamily: "var(--font-mono), monospace",
+                    resize: "none",
+                    lineHeight: "1.6",
+                    padding: "0",
+                    margin: "0",
+                    maxHeight: "120px",
+                    overflowY: "auto",
+                    opacity: isProcessing ? 0.5 : 1,
+                    position: "relative",
+                    zIndex: 2,
+                  }}
+                  onInput={(e) => {
+                    const el = e.target as HTMLTextAreaElement;
+                    el.style.height = "auto";
+                    const newHeight = Math.min(el.scrollHeight, 120);
+                    el.style.height = newHeight + "px";
+                  }}
+                />
+              </div>
               <button
                 id="ai-send-btn"
                 onClick={handleSend}
@@ -1571,12 +2011,113 @@ export const AiAssistant = ({
         </div>
       )}
 
+      {mounted && typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              initial={{ opacity: 0, x: 40, scale: 0.98 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 20, scale: 0.98 }}
+              transition={{ type: "spring", stiffness: 300, damping: 28 }}
+              style={{
+                position: "fixed",
+                bottom: "32px",
+                right: "32px",
+                zIndex: 99999,
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                padding: "16px 20px",
+                borderRadius: "14px",
+                background: "rgba(23, 23, 26, 0.92)",
+                backdropFilter: "blur(12px)",
+                border: "1px solid rgba(255, 122, 0, 0.3)",
+                boxShadow: "0 10px 30px rgba(255, 122, 0, 0.08), 0 0 20px rgba(0, 0, 0, 0.5)",
+                color: "#fff",
+                fontFamily: "var(--font-mono), monospace",
+                fontSize: "11px",
+                maxWidth: "380px",
+              }}
+            >
+              <div style={{
+                width: "28px",
+                height: "28px",
+                borderRadius: "8px",
+                background: "rgba(255, 122, 0, 0.15)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}>
+                <AlertCircle style={{ width: 14, height: 14, color: "#FF7A00" }} />
+              </div>
+              <div style={{ flex: 1, lineHeight: 1.4 }}>
+                {toast.message}
+              </div>
+              <button
+                onClick={() => setToast(null)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "#8E8E93",
+                  cursor: "pointer",
+                  padding: "4px",
+                  fontSize: "14px",
+                  lineHeight: 1,
+                }}
+                onMouseEnter={e => e.currentTarget.style.color = "#fff"}
+                onMouseLeave={e => e.currentTarget.style.color = "#8E8E93"}
+              >
+                ✕
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+
       <style>{`
         @keyframes spin {
           from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }
         }
+        #ai-chat-input:focus {
+          outline: none !important;
+          box-shadow: none !important;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+          display: none;
+        }
+        .no-scrollbar {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
       `}</style>
     </div>
   );
+};
+
+const highlightText = (text: string) => {
+  if (!text) return "";
+  const regex = /(pdf\s+\d+|pdf\s+\w+)/gi;
+  const parts = text.split(regex);
+  return parts.map((part, i) => {
+    if (part.match(regex)) {
+      return (
+        <span
+          key={i}
+          style={{
+            background: "rgba(255, 122, 0, 0.22)",
+            borderRadius: "3px",
+            padding: "0 2px",
+            color: "#FF7A00",
+            fontWeight: "bold",
+          }}
+        >
+          {part}
+        </span>
+      );
+    }
+    return part;
+  });
 };

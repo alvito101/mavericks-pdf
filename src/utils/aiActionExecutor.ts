@@ -65,7 +65,32 @@ export async function executeAiPlan(
   // Clone the registry so we don't mutate the caller's map
   const registry = new Map<string, File>(fileMap);
 
-  let finalOutputs: ExecutionResult[] = [];
+  // Pre-calculate which steps produce final outputs.
+  // A step produces a final output if its target label is not used as a source/target in any subsequent action.
+  const finalIndices = new Set<number>();
+  for (let i = 0; i < actions.length; i++) {
+    const action = actions[i];
+    const outputLabel = Array.isArray(action.target)
+      ? action.target[action.target.length - 1]
+      : action.target;
+
+    let isUsedLater = false;
+    for (let j = i + 1; j < actions.length; j++) {
+      const nextAction = actions[j];
+      const nextTargets = Array.isArray(nextAction.target)
+        ? nextAction.target
+        : [nextAction.target];
+      if (nextTargets.includes(outputLabel)) {
+        isUsedLater = true;
+        break;
+      }
+    }
+    if (!isUsedLater) {
+      finalIndices.add(i);
+    }
+  }
+
+  const allOutputs: ExecutionResult[] = [];
   const total = actions.length;
 
   for (let i = 0; i < actions.length; i++) {
@@ -91,9 +116,10 @@ export async function executeAiPlan(
         registry.set(targetLabel, bytesToFile(result[0].bytes, result[0].name));
       }
 
-      // Always track as potential final output (last step wins for single ops;
-      // for split the array holds all parts)
-      finalOutputs = result;
+      // If this step is a final output of the plan, collect its output files
+      if (finalIndices.has(i)) {
+        allOutputs.push(...result);
+      }
 
       onProgress({
         step: stepNum,
@@ -112,7 +138,7 @@ export async function executeAiPlan(
     }
   }
 
-  return finalOutputs;
+  return allOutputs;
 }
 
 /** Execute a single action step and return output file(s) */

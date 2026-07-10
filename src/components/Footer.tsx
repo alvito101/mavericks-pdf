@@ -108,7 +108,7 @@ export const Footer = () => {
               </h4>
               <div className="flex flex-col space-y-3 w-40">
                 <a
-                  href="https://github.com"
+                  href="https://github.com/alvinxsonny/mavericks-pdf"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center text-xs font-mono text-text-secondary hover:text-amber-400 transition-colors group py-1.5 whitespace-nowrap cursor-pointer"
