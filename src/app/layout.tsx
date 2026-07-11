@@ -10,7 +10,7 @@ const martianMono = Martian_Mono({
 
 export const metadata: Metadata = {
   title: "Maverick PDF Toolkit",
-  description: "Merge, split, compress, convert, sign, and edit PDFs directly in your browser. Your files never leave your device. Zero uploads. Complete security and privacy.",
+  description: "Merge, split, compress, convert, and edit PDFs directly in your browser. Your files never leave your device. Zero uploads. Complete security and privacy.",
   icons: {
     icon: "/icon.svg",
   },

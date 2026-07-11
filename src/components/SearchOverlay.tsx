@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Search, X, CornerDownLeft } from "lucide-react";
-import { toolsRegistry, Tool } from "@/utils/toolsRegistry";
+import { toolsRegistry, CATEGORIES, Tool } from "@/utils/toolsRegistry";
 import { DynamicIcon } from "./DynamicIcon";
 
 interface SearchOverlayProps {
@@ -120,18 +120,33 @@ export const SearchOverlay = ({ isOpen, onClose }: SearchOverlayProps) => {
                 return (
                   <div
                     key={tool.id}
-                    onClick={() => handleSelect(tool.path)}
+                    onClick={() => {
+                      if (tool.isComingSoon) return;
+                      handleSelect(tool.path);
+                    }}
                     onMouseEnter={() => setSelectedIndex(idx)}
-                    className={`flex items-center justify-between px-4 py-3.5 rounded-xl cursor-pointer transition-all duration-200 ${
-                      isSelected
+                    className={`flex items-center justify-between px-4 py-3.5 rounded-xl transition-all duration-200 ${
+                      tool.isComingSoon ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
+                    } ${
+                      isSelected && !tool.isComingSoon
                         ? "bg-accent/10 border-l-2 border-accent pl-3 text-white"
+                        : isSelected && tool.isComingSoon
+                        ? tool.category === CATEGORIES.INTELLIGENCE
+                          ? "bg-amber-500/5 border-l-2 border-amber-500 pl-3 text-white"
+                          : "bg-blue-500/5 border-l-2 border-blue-500 pl-3 text-white"
                         : "text-text-secondary hover:bg-white/5 hover:text-white"
                     }`}
                   >
                     <div className="flex items-center space-x-3">
                       <div
                         className={`p-2 rounded-lg transition-colors ${
-                          isSelected ? "bg-accent text-white" : "bg-white/5 text-text-secondary"
+                          isSelected
+                            ? tool.isComingSoon
+                              ? tool.category === CATEGORIES.INTELLIGENCE
+                                ? "bg-amber-500 text-black"
+                                : "bg-blue-500 text-white"
+                              : "bg-accent text-white"
+                            : "bg-white/5 text-text-secondary"
                         }`}
                       >
                         <DynamicIcon name={tool.iconName} size={18} />
@@ -144,13 +159,25 @@ export const SearchOverlay = ({ isOpen, onClose }: SearchOverlayProps) => {
                       </div>
                     </div>
                     <div className="flex items-center space-x-2">
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 text-text-secondary">
-                        {tool.category}
-                      </span>
-                      {isSelected && (
-                        <span className="flex items-center text-[10px] text-accent font-mono">
-                          Go <CornerDownLeft className="w-3 h-3 ml-1" />
+                      {tool.isComingSoon ? (
+                        <span className={`text-[9px] font-mono px-2 py-0.5 rounded border uppercase font-semibold ${
+                          tool.category === CATEGORIES.INTELLIGENCE
+                            ? "bg-amber-500/10 border-amber-500/30 text-amber-400"
+                            : "bg-white/5 border-white/20 text-white"
+                        }`}>
+                          Coming Soon
                         </span>
+                      ) : (
+                        <>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/5 text-text-secondary">
+                            {tool.category}
+                          </span>
+                          {isSelected && (
+                            <span className="flex items-center text-[10px] text-accent font-mono">
+                              Go <CornerDownLeft className="w-3 h-3 ml-1" />
+                            </span>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>

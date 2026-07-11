@@ -265,7 +265,6 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
       case "word-to-pdf":
       case "ppt-to-pdf":
       case "excel-to-pdf":
-      case "html-to-pdf":
         return "Convert";
       case "pdf-to-jpg":
       case "pdf-to-word":
@@ -283,8 +282,6 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
       case "crop-pdf": return "Crop";
       case "unlock-pdf": return "Unlock";
       case "protect-pdf": return "Protect";
-      case "sign-pdf": return "Sign";
-      case "redact-pdf": return "Redact";
       default: return "Process";
     }
   };
@@ -327,6 +324,8 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
   const [showPassword, setShowPassword] = useState(false);
   const [isPdfLocked, setIsPdfLocked] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
+  const [pdfToImageFormat, setPdfToImageFormat] = useState<"jpg" | "png">("jpg");
+  const [wordToPdfOcr, setWordToPdfOcr] = useState<boolean>(true);
 
   const showNotification = (message: string, type: "success" | "error" = "error") => {
     setToast({ message, type });
@@ -339,18 +338,8 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
     }
   }, [toast]);
 
-  const [htmlCode, setHtmlCode] = useState("<h1>Local Document</h1>\n<p>This PDF was generated from offline HTML source code.</p>");
-  
   // Visual Page Organization States (Reorder, Rotate, Delete pages visually)
   const [visualPages, setVisualPages] = useState<{ index: number; thumbnail: string; rotation: number; deleted: boolean; visualRotation?: number }[]>([]);
-
-  // Signature Pad Refs & States
-  const sigCanvasRef = useRef<HTMLCanvasElement>(null);
-  const [isDrawing, setIsDrawing] = useState(false);
-  const [sigImage, setSigImage] = useState<string | null>(null);
-  const [sigPage, setSigPage] = useState(1);
-  const [sigX, setSigX] = useState(100);
-  const [sigY, setSigY] = useState(100);
 
   // Scan states
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -609,7 +598,14 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
   };
 
   const addFiles = (files: File[]) => {
-    if (tool.id === "merge-pdf" || tool.id === "jpg-to-pdf") {
+    if (
+      tool.id === "merge-pdf" ||
+      tool.id === "jpg-to-pdf" ||
+      tool.id === "pdf-to-jpg" ||
+      tool.id === "pdf-to-word" ||
+      tool.id === "ppt-to-pdf" ||
+      tool.id === "pdf-to-ppt"
+    ) {
       setUploadedFiles((prev) => [...prev, ...files]);
     } else {
       setUploadedFiles([files[0]]);
@@ -1661,20 +1657,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
 
 
 
-      case "html-to-pdf":
-        return (
-          <div className="space-y-4">
-            <label className="block font-mono text-xs text-text-secondary uppercase">
-              HTML Source Code Input
-            </label>
-            <textarea
-              rows={8}
-              value={htmlCode}
-              onChange={(e) => setHtmlCode(e.target.value)}
-              className="w-full bg-card border border-white/5 rounded-xl px-4 py-3 text-xs font-mono text-white scrollbar"
-            />
-          </div>
-        );
+
 
       case "scan-to-pdf":
         const currentRatio = scanOrientation === "portrait" 
@@ -1874,89 +1857,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
           </div>
         );
 
-      case "sign-pdf":
-        return (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="block font-mono text-[10px] text-text-secondary uppercase">
-                  Draw Signature Pad
-                </label>
-                <div className="relative rounded-xl border border-white/5 bg-black/60 overflow-hidden">
-                  <canvas
-                    ref={sigCanvasRef}
-                    onMouseDown={startDrawing}
-                    onMouseMove={draw}
-                    onMouseUp={stopDrawing}
-                    onMouseLeave={stopDrawing}
-                    onTouchStart={startDrawing}
-                    onTouchMove={draw}
-                    onTouchEnd={stopDrawing}
-                    className="w-full h-32 bg-transparent cursor-crosshair"
-                  />
-                  <div className="absolute bottom-2 right-2 flex space-x-2">
-                    <button
-                      onClick={clearSignature}
-                      className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-[9px] font-mono text-text-secondary hover:text-white"
-                    >
-                      Clear
-                    </button>
-                    <button
-                      onClick={saveSignature}
-                      className="px-2 py-1 rounded bg-accent/20 border border-accent/25 hover:bg-accent/30 text-[9px] font-mono text-accent"
-                    >
-                      Lock Signature
-                    </button>
-                  </div>
-                </div>
-              </div>
 
-              {sigImage && (
-                <div className="space-y-3">
-                  <label className="block font-mono text-[10px] text-text-secondary uppercase">
-                    Placements Options
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <span className="text-[9px] font-mono text-text-secondary block">PAGE</span>
-                      <input
-                        type="number"
-                        min="1"
-                        max={pdfPageCount || 1}
-                        value={sigPage}
-                        onChange={(e) => setSigPage(parseInt(e.target.value, 10))}
-                        className="w-full bg-card border border-white/5 rounded-lg px-2 py-1 text-xs text-white"
-                      />
-                    </div>
-                    <div>
-                      <span className="text-[9px] font-mono text-text-secondary block">X POS</span>
-                      <input
-                        type="number"
-                        value={sigX}
-                        onChange={(e) => setSigX(parseInt(e.target.value, 10))}
-                        className="w-full bg-card border border-white/5 rounded-lg px-2 py-1 text-xs text-white"
-                      />
-                    </div>
-                    <div>
-                      <span className="text-[9px] font-mono text-text-secondary block">Y POS</span>
-                      <input
-                        type="number"
-                        value={sigY}
-                        onChange={(e) => setSigY(parseInt(e.target.value, 10))}
-                        className="w-full bg-card border border-white/5 rounded-lg px-2 py-1 text-xs text-white"
-                      />
-                    </div>
-                    <div className="flex items-end">
-                      <span className="text-[9px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-1.5 rounded-lg w-full text-center">
-                        Active Signature
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        );
 
       case "organize-pdf":
         return (
@@ -1967,6 +1868,106 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
             <p className="text-[10px] text-text-secondary mb-3 leading-normal">
               Drag pages to reorder them, or click the exclude icon to remove them from the final PDF.
             </p>
+          </div>
+        );
+
+      case "pdf-to-jpg":
+        return (
+          <div className="space-y-6">
+            <div className="flex items-center justify-between border-b border-white/5 pb-3">
+              <div>
+                <h4 className="font-mono text-xs font-bold text-white uppercase tracking-wider">
+                  Output Configuration
+                </h4>
+                <p className="text-[10px] text-text-secondary mt-1">
+                  Adjust format settings for rendering PDF pages as high-resolution images.
+                </p>
+              </div>
+              <div className="flex items-center space-x-2 px-2.5 py-1 rounded-lg bg-accent/10 border border-accent/20 text-accent text-[9px] font-mono uppercase font-bold">
+                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-ping"></span>
+                <span>Ultra Quality (4x DPI)</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* JPG Option Card */}
+              <button
+                type="button"
+                onClick={() => setPdfToImageFormat("jpg")}
+                className={`p-4 rounded-2xl border text-left transition-all duration-300 relative group overflow-hidden cursor-pointer flex flex-col justify-between ${
+                  pdfToImageFormat === "jpg"
+                    ? "bg-accent/10 border-accent shadow-lg shadow-accent/[0.03] scale-[1.01]"
+                    : "bg-black/30 border-white/5 hover:border-white/10 hover:bg-black/50"
+                }`}
+              >
+                {/* Glow Background Element */}
+                <div className={`absolute -top-12 -right-12 w-24 h-24 rounded-full blur-2xl transition-colors duration-300 ${
+                  pdfToImageFormat === "jpg" ? "bg-accent/20" : "bg-white/[0.01]"
+                }`} />
+
+                <div className="relative z-10 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className={`p-2 rounded-xl transition-colors ${
+                      pdfToImageFormat === "jpg" ? "bg-accent/20 text-accent" : "bg-white/5 text-text-secondary"
+                    }`}>
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    {pdfToImageFormat === "jpg" && (
+                      <span className="px-2 py-0.5 rounded bg-accent text-black font-mono text-[8px] font-bold uppercase tracking-wider">
+                        Active
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <h5 className="font-mono text-xs font-bold text-white uppercase">
+                      JPG format
+                    </h5>
+                    <p className="text-[10px] text-text-secondary leading-relaxed mt-1">
+                      Ideal for standard text documents. Delivers balanced file sizes with clear typography.
+                    </p>
+                  </div>
+                </div>
+              </button>
+
+              {/* PNG Option Card */}
+              <button
+                type="button"
+                onClick={() => setPdfToImageFormat("png")}
+                className={`p-4 rounded-2xl border text-left transition-all duration-300 relative group overflow-hidden cursor-pointer flex flex-col justify-between ${
+                  pdfToImageFormat === "png"
+                    ? "bg-accent/10 border-accent shadow-lg shadow-accent/[0.03] scale-[1.01]"
+                    : "bg-black/30 border-white/5 hover:border-white/10 hover:bg-black/50"
+                }`}
+              >
+                {/* Glow Background Element */}
+                <div className={`absolute -top-12 -right-12 w-24 h-24 rounded-full blur-2xl transition-colors duration-300 ${
+                  pdfToImageFormat === "png" ? "bg-accent/20" : "bg-white/[0.01]"
+                }`} />
+
+                <div className="relative z-10 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className={`p-2 rounded-xl transition-colors ${
+                      pdfToImageFormat === "png" ? "bg-accent/20 text-accent" : "bg-white/5 text-text-secondary"
+                    }`}>
+                      <ImageIcon className="w-5 h-5" />
+                    </div>
+                    {pdfToImageFormat === "png" && (
+                      <span className="px-2 py-0.5 rounded bg-accent text-black font-mono text-[8px] font-bold uppercase tracking-wider">
+                        Active
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <h5 className="font-mono text-xs font-bold text-white uppercase">
+                      PNG format
+                    </h5>
+                    <p className="text-[10px] text-text-secondary leading-relaxed mt-1">
+                      Lossless compression. Recommended for graphic illustrations, charts, and drawings to keep sharp details.
+                    </p>
+                  </div>
+                </div>
+              </button>
+            </div>
           </div>
         );
 
@@ -2122,65 +2123,9 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
   }, [cameraStream]);
 
 
-
-  // Drawing Canvas Pad utilities
-  const startDrawing = (e: any) => {
-    const canvas = sigCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.lineWidth = 2.5;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#FFFFFF";
-    
-    const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX || e.touches[0].clientX) - rect.left;
-    const y = (e.clientY || e.touches[0].clientY) - rect.top;
-
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    setIsDrawing(true);
-  };
-
-  const draw = (e: any) => {
-    if (!isDrawing) return;
-    const canvas = sigCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX || e.touches[0].clientX) - rect.left;
-    const y = (e.clientY || e.touches[0].clientY) - rect.top;
-    
-    ctx.lineTo(x, y);
-    ctx.stroke();
-  };
-
-  const stopDrawing = () => {
-    setIsDrawing(false);
-  };
-
-  const clearSignature = () => {
-    const canvas = sigCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-    setSigImage(null);
-  };
-
-  const saveSignature = () => {
-    const canvas = sigCanvasRef.current;
-    if (!canvas) return;
-    const dataUrl = canvas.toDataURL("image/png");
-    setSigImage(dataUrl);
-    alert("Signature captured and stored in local cache memory!");
-  };
-
   // Execution Processing Flow
   const triggerProcessing = async () => {
-    if (uploadedFiles.length === 0 && tool.id !== "html-to-pdf" && tool.id !== "scan-to-pdf") return;
+    if (uploadedFiles.length === 0 && tool.id !== "scan-to-pdf") return;
 
     if (tool.id === "scan-to-pdf" && cameraStream) {
       cameraStream.getTracks().forEach((track) => track.stop());
@@ -2454,37 +2399,161 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
         finalName = `${file.name.replace(/\.[^/.]+$/, "")}_extracted.txt`;
       }
       else if (tool.id === "pdf-to-word") {
-        await addLog("Converting textual contents to Word Document markup...", 600);
-        const wordBlob = await pdfEngine.pdfToWord(file);
-        finalBlob = wordBlob;
-        finalName = `${file.name.replace(/\.[^/.]+$/, "")}_converted.doc`;
-      }
-      else if (tool.id === "pdf-to-jpg" || tool.id === "pdf-to-png") {
-        await addLog("Rendering PDF frames to device canvases...", 700);
-        const urls = await pdfEngine.pdfToImages(file);
-        // Download first page as image directly, list them
-        const res = await fetch(urls[0]);
-        finalBlob = await res.blob();
+        const allList: { name: string; blob: Blob }[] = [];
         
-        const list = urls.map((u, i) => ({
-          name: generateFormattedName(i + 1, "jpg"),
-          blob: dataURItoBlob(u)
-        }));
-        setOutputFilesList(list);
-        const baseNames = list.map(b => b.name.replace(/\.[^/.]+$/, ""));
-        const exts = list.map(b => b.name.split('.').pop() || "jpg");
+        await addLog(`Initializing batch DOCX conversion for ${uploadedFiles.length} file(s)...`, 300);
+        
+        for (let fIdx = 0; fIdx < uploadedFiles.length; fIdx++) {
+          const activeFile = uploadedFiles[fIdx];
+          const pdfBaseName = activeFile.name.replace(/\.[^/.]+$/, "");
+          
+          await addLog(`Analyzing PDF structure and pages for "${activeFile.name}" (${fIdx + 1}/${uploadedFiles.length})...`, 300);
+          
+          const wordBlob = await pdfEngine.pdfToWord(activeFile, async (pageNum, textLen, ocrRun) => {
+            if (ocrRun) {
+              await addLog(`[File ${fIdx + 1}] Page ${pageNum}: Scanned PDF page detected. OCR recognized ${textLen} characters.`, 50);
+            } else {
+              await addLog(`[File ${fIdx + 1}] Page ${pageNum}: Extracted ${textLen} text characters.`, 50);
+            }
+          });
+          
+          allList.push({
+            name: `${pdfBaseName}_converted.docx`,
+            blob: wordBlob
+          });
+        }
+        
+        setOutputFilesList(allList);
+        
+        const baseNames = allList.map(b => b.name.replace(/\.[^/.]+$/, ""));
+        const exts = allList.map(b => b.name.split('.').pop() || "docx");
         setEditedFilesListNames(baseNames);
         setOutputFilesListExtensions(exts);
         
-        finalBlob = list[0].blob;
-        finalName = list[0].name;
+        finalBlob = allList[0].blob;
+        finalName = allList[0].name;
       }
-      else if (tool.id === "html-to-pdf") {
-        await addLog("Compiling HTML layout directly...", 400);
-        // Create simple html representation as text
-        finalBlob = new Blob([htmlCode], { type: "text/html" });
-        finalName = `html_source_${Date.now()}.html`;
+      else if (tool.id === "word-to-pdf") {
+        const allList: { name: string; blob: Blob }[] = [];
+        
+        await addLog(`Initializing batch PDF compilation for ${uploadedFiles.length} file(s)...`, 300);
+        
+        for (let fIdx = 0; fIdx < uploadedFiles.length; fIdx++) {
+          const activeFile = uploadedFiles[fIdx];
+          const docxBaseName = activeFile.name.replace(/\.[^/.]+$/, "");
+          
+          await addLog(`Compiling "${activeFile.name}" into PDF...`, 400);
+          const pdfBytes = await pdfEngine.wordToPDF(activeFile, true);
+          
+          allList.push({
+            name: `${docxBaseName}.pdf`,
+            blob: new Blob([pdfBytes as any], { type: "application/pdf" })
+          });
+        }
+        
+        setOutputFilesList(allList);
+        
+        const baseNames = allList.map(b => b.name.replace(/\.[^/.]+$/, ""));
+        const exts = allList.map(b => b.name.split('.').pop() || "pdf");
+        setEditedFilesListNames(baseNames);
+        setOutputFilesListExtensions(exts);
+        
+        finalBlob = allList[0].blob;
+        finalName = allList[0].name;
       }
+      else if (tool.id === "ppt-to-pdf") {
+        const allList: { name: string; blob: Blob }[] = [];
+        
+        await addLog(`Initializing batch PDF compilation for ${uploadedFiles.length} file(s)...`, 300);
+        
+        for (let fIdx = 0; fIdx < uploadedFiles.length; fIdx++) {
+          const activeFile = uploadedFiles[fIdx];
+          const pptxBaseName = activeFile.name.replace(/\.[^/.]+$/, "");
+          
+          await addLog(`Compiling slides of "${activeFile.name}" into PDF...`, 400);
+          const pdfBytes = await pdfEngine.pptxToPDF(activeFile);
+          
+          allList.push({
+            name: `${pptxBaseName}.pdf`,
+            blob: new Blob([pdfBytes as any], { type: "application/pdf" })
+          });
+        }
+        
+        setOutputFilesList(allList);
+        
+        const baseNames = allList.map(b => b.name.replace(/\.[^/.]+$/, ""));
+        const exts = allList.map(b => b.name.split('.').pop() || "pdf");
+        setEditedFilesListNames(baseNames);
+        setOutputFilesListExtensions(exts);
+        
+        finalBlob = allList[0].blob;
+        finalName = allList[0].name;
+      }
+      else if (tool.id === "pdf-to-ppt") {
+        const allList: { name: string; blob: Blob }[] = [];
+        
+        await addLog(`Initializing batch PPTX compilation for ${uploadedFiles.length} file(s)...`, 300);
+        
+        for (let fIdx = 0; fIdx < uploadedFiles.length; fIdx++) {
+          const activeFile = uploadedFiles[fIdx];
+          const pdfBaseName = activeFile.name.replace(/\.[^/.]+$/, "");
+          
+          await addLog(`Rendering slide deck for "${activeFile.name}"...`, 400);
+          const pptxBlob = await pdfEngine.pdfToPPT(activeFile);
+          
+          allList.push({
+            name: `${pdfBaseName}_converted.pptx`,
+            blob: pptxBlob
+          });
+        }
+        
+        setOutputFilesList(allList);
+        
+        const baseNames = allList.map(b => b.name.replace(/\.[^/.]+$/, ""));
+        const exts = allList.map(b => b.name.split('.').pop() || "pptx");
+        setEditedFilesListNames(baseNames);
+        setOutputFilesListExtensions(exts);
+        
+        finalBlob = allList[0].blob;
+        finalName = allList[0].name;
+      }
+      else if (tool.id === "pdf-to-jpg") {
+        const format = pdfToImageFormat === "png" ? "png" : "jpeg";
+        const allList: { name: string; blob: Blob }[] = [];
+        
+        await addLog(`Initializing batch image conversion for ${uploadedFiles.length} file(s)...`, 300);
+        
+        for (let fIdx = 0; fIdx < uploadedFiles.length; fIdx++) {
+          const activeFile = uploadedFiles[fIdx];
+          const pdfBaseName = activeFile.name.replace(/\.[^/.]+$/, "");
+          
+          await addLog(`Rendering pages of "${activeFile.name}" to images...`, 400);
+          const urls = await pdfEngine.pdfToImages(activeFile, 4.0, format);
+          
+          urls.forEach((u, i) => {
+            const pageNum = i + 1;
+            const namePath = uploadedFiles.length > 1
+              ? `${pdfBaseName}/${pdfBaseName}_page_${pageNum}.${pdfToImageFormat}`
+              : `${pdfBaseName}_page_${pageNum}.${pdfToImageFormat}`;
+              
+            allList.push({
+              name: namePath,
+              blob: dataURItoBlob(u)
+            });
+          });
+        }
+        
+        setOutputFilesList(allList);
+        
+        const baseNames = allList.map(b => b.name.replace(/\.[^/.]+$/, ""));
+        const exts = allList.map(b => b.name.split('.').pop() || pdfToImageFormat);
+        setEditedFilesListNames(baseNames);
+        setOutputFilesListExtensions(exts);
+        
+        finalBlob = allList[0].blob;
+        finalName = allList[0].name;
+      }
+
       else if (tool.id === "scan-to-pdf") {
         if (scannedImages.length === 0) throw new Error("No camera snapshots captured.");
         await addLog(`Compiling ${scannedImages.length} snapshots into PDF...`, 500);
@@ -2614,11 +2683,13 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
       });
       const zipBlob = await zip.generateAsync({ type: "blob" });
       
-      const firstBaseName = editedFilesListNames[0] || (outputFilesList[0] ? outputFilesList[0].name.replace(/\.[^/.]+$/, "") : "split");
-      const suffixRegex = /_(part|page)_\d+$/i;
-      const zipName = suffixRegex.test(firstBaseName)
-        ? firstBaseName.replace(suffixRegex, "_part_all.zip")
-        : `${firstBaseName}_part_all.zip`;
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, "0");
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const hh = String(now.getHours()).padStart(2, "0");
+      const min = String(now.getMinutes()).padStart(2, "0");
+      const cleanTaskName = tool.id.replace(/-/g, "_");
+      const zipName = `${cleanTaskName}_${dd}_${mm}_${hh}-${min}_all.zip`;
 
       downloadFile(zipBlob, zipName);
     } catch (err) {
@@ -2639,7 +2710,8 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
     setPassword("");
     setShowPassword(false);
     setScannedImages([]);
-    setSigImage(null);
+    setPdfToImageFormat("jpg");
+    setWordToPdfOcr(true);
   };
 
   const handleGoBackToTask = () => {
@@ -2649,13 +2721,70 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
 
   const showVisualPages = ["organize-pdf", "rotate-pdf", "add-page-numbers", "add-watermark", "crop-pdf"].includes(tool.id);
 
+  if (tool.isComingSoon) {
+    return (
+      <div className="w-full max-w-2xl mx-auto px-4 py-16 relative z-10 text-center flex flex-col items-center justify-center min-h-[50vh]">
+        {/* Return link */}
+        <button
+          onClick={() => router.push("/#tools-section")}
+          className="inline-flex items-center space-x-2 text-xs font-mono text-text-secondary hover:text-white mb-8 transition-colors cursor-pointer self-start"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to all tools</span>
+        </button>
+
+        {/* Coming Soon Card */}
+        <div className="w-full relative border border-blue-500/20 rounded-3xl bg-[#17171a]/40 p-8 shadow-2xl backdrop-blur-md overflow-hidden space-y-6">
+          <div className="absolute -top-40 -left-40 w-80 h-80 bg-blue-500/[0.03] rounded-full blur-[100px] pointer-events-none"></div>
+          <div className="absolute -bottom-40 -right-40 w-80 h-80 bg-blue-500/[0.01] rounded-full blur-[100px] pointer-events-none"></div>
+
+          <div className="flex flex-col items-center space-y-4">
+            <div className="p-4 rounded-2xl bg-blue-500/10 text-blue-400 border border-blue-500/20 animate-pulse">
+              <DynamicIcon name={tool.iconName} size={32} />
+            </div>
+            <div>
+              <span className="px-3 py-1 rounded bg-blue-500 text-white font-mono text-[9px] font-bold uppercase tracking-wider shadow-lg shadow-blue-500/20">
+                Coming Soon
+              </span>
+            </div>
+            <h2 className="font-mono text-xl font-bold text-white uppercase tracking-wider">
+              {tool.name}
+            </h2>
+            <p className="text-xs text-text-secondary leading-relaxed max-w-md mx-auto">
+              We are currently developing our high-fidelity, client-side document layout conversion suite. This tool will run entirely inside your browser tab with zero server dependencies or uploads.
+            </p>
+          </div>
+
+          <div className="pt-4 border-t border-white/5 flex items-center justify-between text-[10px] font-mono text-text-secondary">
+            <span>CATEGORY: {tool.category.toUpperCase()}</span>
+            <span>100% LOCAL SANDBOX</span>
+          </div>
+        </div>
+
+        <button
+          onClick={() => router.push("/#tools-section")}
+          className="mt-8 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-mono text-xs font-bold transition-all shadow-lg shadow-blue-500/10 cursor-pointer"
+        >
+          Explore Available Tools
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full max-w-4xl mx-auto px-4 py-8 relative z-10">
       <input
         type="file"
-        multiple={tool.id === "merge-pdf" || tool.id === "jpg-to-pdf"}
+        multiple={
+          tool.id === "merge-pdf" ||
+          tool.id === "jpg-to-pdf" ||
+          tool.id === "pdf-to-jpg" ||
+          tool.id === "pdf-to-word" ||
+          tool.id === "ppt-to-pdf" ||
+          tool.id === "pdf-to-ppt"
+        }
         accept={
-          tool.id.includes("jpg") || tool.id.includes("png")
+          tool.id.startsWith("jpg-") || tool.id.startsWith("png-")
             ? "image/png, image/jpeg, image/jpg"
             : tool.id === "word-to-pdf"
             ? ".docx,.doc"
@@ -2705,7 +2834,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
         <div className="rounded-2xl bg-card border border-white/5 p-6 md:p-8">
           
           {/* STATE 1: UPLOAD AREA */}
-          {!isCompleted && !isProcessing && uploadedFiles.length === 0 && tool.id !== "html-to-pdf" && tool.id !== "scan-to-pdf" && (
+          {!isCompleted && !isProcessing && uploadedFiles.length === 0 && tool.id !== "scan-to-pdf" && (
             <div
               onDragEnter={handleDrag}
               onDragOver={handleDrag}
@@ -2723,7 +2852,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
                   Drag and drop files here, or <span className="text-accent underline cursor-pointer">browse</span>
                 </p>
                 <p className="text-xs text-text-secondary mt-1">
-                  Supports {tool.id.includes("jpg") || tool.id.includes("png") ? "Images (JPG, PNG)" : "PDF Documents"}
+                  Supports {tool.id.startsWith("jpg-") || tool.id.startsWith("png-") ? "Images (JPG, PNG)" : "PDF Documents"}
                 </p>
               </div>
               <label
@@ -2736,7 +2865,7 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
           )}
 
           {/* STATE 2: OPTIONS & WORKBENCH */}
-          {!isCompleted && !isProcessing && (uploadedFiles.length > 0 || tool.id === "html-to-pdf" || tool.id === "scan-to-pdf") && (
+          {!isCompleted && !isProcessing && (uploadedFiles.length > 0 || tool.id === "scan-to-pdf") && (
             <div className="space-y-8">
               
               {/* Files Uploaded List */}
@@ -3399,7 +3528,12 @@ export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
                             </span>
                           </div>
                           <button
-                            onClick={() => downloadFile(out.blob, `${editedFilesListNames[idx] || out.name.replace(/\.[^/.]+$/, "")}.${outputFilesListExtensions[idx] || "pdf"}`)}
+                            onClick={() => {
+                              const ext = outputFilesListExtensions[idx] || "pdf";
+                              const fullName = editedFilesListNames[idx] || out.name.replace(/\.[^/.]+$/, "");
+                              const cleanFileName = fullName.split("/").pop() || fullName;
+                              downloadFile(out.blob, `${cleanFileName}.${ext}`);
+                            }}
                             className="px-3.5 py-2.5 rounded-xl bg-accent text-black text-[10px] font-bold hover:bg-amber-500 transition-colors flex items-center space-x-1 shrink-0 cursor-pointer"
                           >
                             <Download className="w-3.5 h-3.5" />

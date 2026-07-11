@@ -8,13 +8,7 @@ interface DynamicIconProps {
 }
 
 export const DynamicIcon = ({ name, className = "", size = 20 }: DynamicIconProps) => {
-  // Map custom icon names if they don't match Lucide exactly
-  let searchName = name;
-  if (name === "Signature") {
-    searchName = "PenTool"; // Fallback to PenTool if Signature is not available
-  }
-  
-  const IconComponent = (Icons as any)[searchName];
+  const IconComponent = (Icons as any)[name];
   
   if (!IconComponent) {
     return <Icons.File className={className} size={size} />;

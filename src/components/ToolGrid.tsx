@@ -131,8 +131,8 @@ export const ToolGrid = () => {
               transition={{ duration: 0.2 }}
               className="space-y-14"
             >
-              {/* Render Organize PDF, Edit PDF, PDF Security in standard grids */}
-              {[CATEGORIES.ORGANIZE, CATEGORIES.EDIT, CATEGORIES.SECURITY].map((catName) => {
+              {/* Render Organize PDF, Edit PDF, PDF Security, PDF Intelligence in standard grids */}
+              {[CATEGORIES.ORGANIZE, CATEGORIES.EDIT, CATEGORIES.SECURITY, CATEGORIES.INTELLIGENCE].map((catName) => {
                 const tools = groupedTools[catName] || [];
                 if (tools.length === 0) return null;
                 return (
@@ -404,13 +404,25 @@ const ToolCard = ({ tool }: ToolCardProps) => {
     }
   };
 
-  return (
-    <Link href={tool.path} className="block group relative">
-      <div className="h-full p-5 rounded-2xl bg-card border border-white/5 shadow-md hover:-translate-y-1 hover:border-accent/40 hover:shadow-lg hover:shadow-accent/[0.02] transition-all duration-300 flex flex-col justify-between relative overflow-hidden">
-        {/* Subtle orange ambient glow on hover */}
-        <div className="absolute top-0 right-0 w-24 h-24 bg-accent/5 rounded-full blur-2xl group-hover:bg-accent/10 transition-colors pointer-events-none"></div>
+  const isIntelligence = tool.category === CATEGORIES.INTELLIGENCE;
 
-        {/* Star Button */}
+  const cardContent = (
+    <div className={`h-full p-5 rounded-2xl bg-card shadow-md flex flex-col justify-between relative overflow-hidden transition-all duration-300 ${
+      isIntelligence
+        ? `border border-amber-500/40 shadow-[0_0_15px_rgba(245,158,11,0.06)] hover:border-amber-500/85 hover:shadow-[0_0_25px_rgba(245,158,11,0.18)] ${!tool.isComingSoon ? "hover:-translate-y-1" : ""}`
+        : `border border-white/5 ${!tool.isComingSoon ? "hover:border-accent/40 hover:-translate-y-1 hover:shadow-lg hover:shadow-accent/[0.02]" : ""}`
+    }`}>
+      {/* Subtle orange or golden ambient glow on hover */}
+      {isIntelligence ? (
+        <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/10 rounded-full blur-2xl pointer-events-none group-hover:bg-amber-500/20 transition-colors duration-300"></div>
+      ) : (
+        !tool.isComingSoon && (
+          <div className="absolute top-0 right-0 w-24 h-24 bg-accent/5 rounded-full blur-2xl group-hover:bg-accent/10 transition-colors pointer-events-none"></div>
+        )
+      )}
+
+      {/* Star Button */}
+      {!tool.isComingSoon && (
         <button
           onClick={handleStarClick}
           className="absolute top-4 right-4 z-20 p-1.5 rounded-lg bg-white/5 border border-white/5 text-text-secondary hover:text-accent hover:bg-white/10 hover:border-accent/20 transition-all cursor-pointer"
@@ -418,33 +430,86 @@ const ToolCard = ({ tool }: ToolCardProps) => {
         >
           <Star className={`w-3.5 h-3.5 ${isStarred ? "fill-accent text-accent" : ""}`} />
         </button>
+      )}
 
-        <div>
-          {/* Card Icon Header */}
-          <div className="flex items-center justify-between mb-4">
-            <div className="p-2.5 rounded-xl bg-white/5 text-text-secondary group-hover:bg-accent/15 group-hover:text-accent transition-colors duration-300">
-              <DynamicIcon name={tool.iconName} size={20} />
-            </div>
+      <div>
+        {/* Card Icon Header */}
+        <div className="flex items-center justify-between mb-4">
+          <div className={`p-2.5 rounded-xl bg-white/5 text-text-secondary transition-colors duration-300 ${
+            isIntelligence
+              ? "group-hover:bg-amber-500/15 group-hover:text-amber-400"
+              : !tool.isComingSoon
+              ? "group-hover:bg-accent/15 group-hover:text-accent"
+              : ""
+          }`}>
+            <DynamicIcon name={tool.iconName} size={20} />
           </div>
-
-          {/* Name & Description */}
-          <h4 className="font-mono text-xs font-bold text-white mb-1.5 tracking-tight group-hover:text-accent transition-colors duration-200 pr-6">
-            {tool.name}
-          </h4>
-          <p className="text-[10px] text-text-secondary leading-relaxed line-clamp-2">
-            {tool.description}
-          </p>
         </div>
 
-        {/* Footer Actions */}
-        <div className="flex items-center justify-between mt-5 pt-3 border-t border-white/5 text-[9px] font-mono text-text-secondary group-hover:text-white transition-colors duration-300">
-          <span>{tool.category.toUpperCase()}</span>
-          <ArrowRight className="w-3.5 h-3.5 transform -translate-x-1 group-hover:translate-x-0 transition-transform duration-300 text-text-secondary group-hover:text-accent" />
-        </div>
+        {/* Name & Description */}
+        <h4 className={`font-mono text-xs font-bold text-white mb-1.5 tracking-tight transition-colors duration-200 pr-6 ${
+          isIntelligence
+            ? "group-hover:text-amber-400"
+            : !tool.isComingSoon
+            ? "group-hover:text-accent"
+            : ""
+        }`}>
+          {tool.name}
+        </h4>
+        <p className="text-[10px] text-text-secondary leading-relaxed line-clamp-2">
+          {tool.description}
+        </p>
       </div>
+
+      {/* Footer Actions */}
+      <div className={`flex items-center justify-between mt-5 pt-3 border-t border-white/5 text-[9px] font-mono text-text-secondary transition-colors duration-300 ${
+        isIntelligence
+          ? "group-hover:text-white"
+          : !tool.isComingSoon
+          ? "group-hover:text-white"
+          : ""
+      }`}>
+        <span>{tool.category.toUpperCase()}</span>
+        {!tool.isComingSoon && (
+          <ArrowRight className="w-3.5 h-3.5 transform -translate-x-1 group-hover:translate-x-0 transition-transform duration-300 text-text-secondary group-hover:text-accent" />
+        )}
+      </div>
+
+      {/* Translucent White/Golden "Coming Soon" Overlay */}
+      {tool.isComingSoon && (
+        <div className={`absolute inset-0 border rounded-2xl flex items-center justify-center z-30 backdrop-blur-[2px] ${
+          isIntelligence
+            ? "bg-[#0d0d0f]/60 border-amber-500/25 shadow-[0_0_15px_rgba(245,158,11,0.08)]"
+            : "bg-[#0d0d0f]/60 border-white/10"
+        }`}>
+          <span className={`px-3.5 py-1.5 rounded-full border text-mono text-[9px] font-bold uppercase tracking-wider select-none ${
+            isIntelligence
+              ? "bg-amber-500/10 border-amber-500/30 text-amber-400 shadow-[0_2px_8px_rgba(245,158,11,0.15)]"
+              : "bg-white/5 border-white/20 text-white shadow-[0_4px_12px_rgba(255,255,255,0.03)]"
+          }`}>
+            Coming Soon
+          </span>
+        </div>
+      )}
+    </div>
+  );
+
+  if (tool.isComingSoon) {
+    return (
+      <div className="block relative w-full h-full select-none">
+        {cardContent}
+      </div>
+    );
+  }
+
+  return (
+    <Link href={tool.path} className="block group relative">
+      {cardContent}
     </Link>
   );
 };
+
+
 
 const TableCellTool = ({ tool }: { tool: Tool }) => {
   const [isStarred, setIsStarred] = useState(false);
@@ -501,13 +566,25 @@ const TableCellTool = ({ tool }: { tool: Tool }) => {
     }
   };
 
-  return (
-    <Link href={tool.path} className="block group relative w-full h-full">
-      <div className="h-full p-4 rounded-2xl bg-card border border-white/5 shadow-md hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lg hover:shadow-accent/[0.02] transition-all duration-300 flex flex-col justify-between relative overflow-hidden">
-        {/* Subtle orange ambient glow on hover */}
-        <div className="absolute top-0 right-0 w-24 h-24 bg-accent/5 rounded-full blur-2xl group-hover:bg-accent/10 transition-colors pointer-events-none"></div>
+  const isIntelligence = tool.category === CATEGORIES.INTELLIGENCE;
 
-        {/* Right Action Icons Column (Star & Navigation Arrow) */}
+  const cellContent = (
+    <div className={`h-full p-4 rounded-2xl bg-card shadow-md flex flex-col justify-between relative overflow-hidden transition-all duration-300 ${
+      isIntelligence
+        ? "border border-amber-500/20 hover:border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.04)]"
+        : "border border-white/5 hover:border-accent/40 hover:shadow-accent/[0.02]"
+    }`}>
+      {/* Subtle orange ambient glow on hover */}
+      {isIntelligence ? (
+        <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full blur-2xl pointer-events-none"></div>
+      ) : (
+        !tool.isComingSoon && (
+          <div className="absolute top-0 right-0 w-24 h-24 bg-accent/5 rounded-full blur-2xl group-hover:bg-accent/10 transition-colors pointer-events-none"></div>
+        )
+      )}
+
+      {/* Right Action Icons Column (Star & Navigation Arrow) */}
+      {!tool.isComingSoon && (
         <div className="absolute right-4 top-4 bottom-4 flex flex-col justify-between items-center z-20">
           <button
             onClick={handleStarClick}
@@ -518,25 +595,68 @@ const TableCellTool = ({ tool }: { tool: Tool }) => {
           </button>
           <ArrowRight className="w-3.5 h-3.5 transform -translate-x-1 group-hover:translate-x-0 transition-transform duration-300 text-text-secondary group-hover:text-accent" />
         </div>
+      )}
 
-        {/* Content Column */}
-        <div className="pr-10">
-          {/* Header Area: Logo and Title side by side */}
-          <div className="flex items-center space-x-3 mb-2.5">
-            <div className="p-2 rounded-xl bg-white/5 text-text-secondary group-hover:bg-accent/15 group-hover:text-accent transition-colors duration-300 shrink-0">
-              <DynamicIcon name={tool.iconName} size={18} />
-            </div>
-            <h4 className="font-mono text-xs font-bold text-white tracking-tight group-hover:text-accent transition-colors duration-200 truncate pr-2">
-              {tool.name}
-            </h4>
+      {/* Content Column */}
+      <div className="pr-10">
+        {/* Header Area: Logo and Title side by side */}
+        <div className="flex items-center space-x-3 mb-2.5">
+          <div className={`p-2 rounded-xl bg-white/5 text-text-secondary transition-colors duration-300 shrink-0 ${
+            isIntelligence
+              ? "group-hover:bg-amber-500/15 group-hover:text-amber-400"
+              : !tool.isComingSoon
+              ? "group-hover:bg-accent/15 group-hover:text-accent"
+              : ""
+          }`}>
+            <DynamicIcon name={tool.iconName} size={18} />
           </div>
-
-          {/* Description */}
-          <p className="text-[10px] text-text-secondary leading-relaxed line-clamp-1 group-hover:text-white/70 transition-colors">
-            {tool.description}
-          </p>
+          <h4 className={`font-mono text-xs font-bold text-white tracking-tight transition-colors duration-200 truncate pr-2 ${
+            isIntelligence
+              ? "group-hover:text-amber-400"
+              : !tool.isComingSoon
+              ? "group-hover:text-accent"
+              : ""
+          }`}>
+            {tool.name}
+          </h4>
         </div>
+
+        {/* Description */}
+        <p className="text-[10px] text-text-secondary leading-relaxed line-clamp-1">
+          {tool.description}
+        </p>
       </div>
+
+      {/* Translucent White/Golden "Coming Soon" Overlay */}
+      {tool.isComingSoon && (
+        <div className={`absolute inset-0 border rounded-2xl flex items-center justify-center z-30 backdrop-blur-[2px] ${
+          isIntelligence
+            ? "bg-[#0d0d0f]/60 border-amber-500/25 shadow-[0_0_15px_rgba(245,158,11,0.08)]"
+            : "bg-[#0d0d0f]/60 border-white/10"
+        }`}>
+          <span className={`px-3.5 py-1.5 rounded-full border text-mono text-[9px] font-bold uppercase tracking-wider select-none ${
+            isIntelligence
+              ? "bg-amber-500/10 border-amber-500/30 text-amber-400 shadow-[0_2px_8px_rgba(245,158,11,0.15)]"
+              : "bg-white/5 border-white/20 text-white shadow-[0_4px_12px_rgba(255,255,255,0.03)]"
+          }`}>
+            Coming Soon
+          </span>
+        </div>
+      )}
+    </div>
+  );
+
+  if (tool.isComingSoon) {
+    return (
+      <div className="block relative w-full h-full select-none">
+        {cellContent}
+      </div>
+    );
+  }
+
+  return (
+    <Link href={tool.path} className="block group relative w-full h-full">
+      {cellContent}
     </Link>
   );
 };

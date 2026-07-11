@@ -145,13 +145,13 @@ export const Navbar = () => {
               onMouseEnter={() => setIsDropdownOpen(true)}
               className="absolute top-16 left-0 right-0 w-full bg-[#17171a]/98 border-b border-white/10 shadow-2xl z-50 backdrop-blur-md animate-fade-in"
             >
-              <div className="max-w-[1280px] mx-auto px-4 md:px-8 py-8 md:py-10 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-y-8 gap-x-0">
+              <div className="w-full px-6 md:px-12 lg:px-16 py-8 md:py-10 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-y-8 gap-x-6 xl:gap-x-10">
                 {Object.entries(CATEGORIES).map(([key, catName], index) => {
                   const categoryTools = toolsRegistry.filter(t => t.category === catName);
                   return (
                     <div 
                       key={key} 
-                      className={`space-y-4 px-4 md:px-6 ${
+                      className={`space-y-4 px-2.5 xl:px-4.5 ${
                         index % 2 === 0 ? "border-l-0" : "border-l border-white/5"
                       } ${
                         index % 3 === 0 ? "md:border-l-0" : "md:border-l md:border-white/5"
@@ -159,20 +159,45 @@ export const Navbar = () => {
                         index === 0 ? "lg:border-l-0" : "lg:border-l lg:border-white/5"
                       }`}
                     >
-                      <h5 className="text-xs font-mono font-bold text-accent uppercase tracking-wider pb-2 border-b border-white/5">
+                      <h5 className="text-[10.5px] font-mono font-bold text-accent uppercase tracking-wider pb-2 border-b border-white/5">
                         {catName}
                       </h5>
-                      <ul className="space-y-2.5">
+                      <ul className="space-y-2">
                         {categoryTools.map(tool => (
                           <li key={tool.id}>
                             <Link 
-                              href={tool.path}
-                              onClick={() => setIsDropdownOpen(false)}
-                              className="text-xs font-mono text-text-secondary hover:text-white transition-all py-0.5 truncate flex items-center group/item"
+                              href={tool.isComingSoon ? "#" : tool.path}
+                              onClick={(e) => {
+                                if (tool.isComingSoon) {
+                                  e.preventDefault();
+                                  return;
+                                }
+                                setIsDropdownOpen(false);
+                              }}
+                              className={`text-[11px] font-mono transition-all py-0.5 w-full flex items-center justify-between group/item ${
+                                tool.category === CATEGORIES.INTELLIGENCE
+                                  ? "text-amber-400/90 hover:text-amber-300"
+                                  : tool.isComingSoon
+                                  ? "text-text-secondary/45 cursor-not-allowed"
+                                  : "text-text-secondary hover:text-white"
+                              }`}
                               title={tool.name}
                             >
-                              <span className="opacity-0 group-hover/item:opacity-100 text-accent mr-1 transition-opacity duration-150 shrink-0 font-bold font-sans text-[9px]">&gt;</span>
-                              <span className="group-hover/item:translate-x-0.5 transition-transform duration-150">{tool.name}</span>
+                              <span className="flex items-center">
+                                <span className="w-2.5 mr-1 shrink-0 text-accent font-bold font-sans text-[9px] opacity-0 group-hover/item:opacity-100">
+                                  {!tool.isComingSoon ? ">" : ""}
+                                </span>
+                                <span>{tool.name}</span>
+                              </span>
+                              {tool.isComingSoon && (
+                                <span className={`ml-2 px-1.5 py-[1px] rounded-full border text-[7px] font-bold uppercase shrink-0 ${
+                                  tool.category === CATEGORIES.INTELLIGENCE
+                                    ? "bg-amber-500/10 border-amber-500/30 text-amber-400"
+                                    : "bg-white/5 border-white/20 text-white"
+                                }`}>
+                                  Soon
+                                </span>
+                              )}
                             </Link>
                           </li>
                         ))}

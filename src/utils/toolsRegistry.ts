@@ -8,12 +8,14 @@ export interface Tool {
   isFunctional: boolean;
   tagline: string;
   instructions: string;
+  isComingSoon?: boolean;
 }
 
 export const CATEGORIES = {
   ORGANIZE: "Organize PDF",
   EDIT: "Edit PDF",
   SECURITY: "PDF Security",
+  INTELLIGENCE: "PDF Intelligence",
   CONVERT_FROM: "Convert from PDF",
   CONVERT_TO: "Convert to PDF"
 };
@@ -110,7 +112,8 @@ export const toolsRegistry: Tool[] = [
     path: "/tools/word-to-pdf",
     isFunctional: true,
     tagline: "Convert Word documents to PDF.",
-    instructions: "Upload your .docx file. The text contents will be formatted and exported as a PDF."
+    instructions: "Upload your .docx file. The text contents will be formatted and exported as a PDF.",
+    isComingSoon: true
   },
   {
     id: "ppt-to-pdf",
@@ -121,7 +124,8 @@ export const toolsRegistry: Tool[] = [
     path: "/tools/ppt-to-pdf",
     isFunctional: true,
     tagline: "Convert PowerPoint to PDF.",
-    instructions: "Upload PowerPoint slides. My client-side rendering engine converts them to PDF pages."
+    instructions: "Upload PowerPoint slides. My client-side rendering engine converts them to PDF pages.",
+    isComingSoon: true
   },
   {
     id: "excel-to-pdf",
@@ -132,18 +136,8 @@ export const toolsRegistry: Tool[] = [
     path: "/tools/excel-to-pdf",
     isFunctional: true,
     tagline: "Convert spreadsheet tables to PDF.",
-    instructions: "Upload a spreadsheet. My engine parses rows and cells to generate a clean table inside a PDF."
-  },
-  {
-    id: "html-to-pdf",
-    name: "HTML → PDF",
-    description: "Render HTML code or web documents into a printable PDF layout.",
-    category: CATEGORIES.CONVERT_TO,
-    iconName: "Code",
-    path: "/tools/html-to-pdf",
-    isFunctional: true,
-    tagline: "Render custom HTML markup to PDF.",
-    instructions: "Paste your custom HTML code, render a preview, and compile it directly to PDF."
+    instructions: "Upload a spreadsheet. My engine parses rows and cells to generate a clean table inside a PDF.",
+    isComingSoon: true
   },
 
   // Convert from PDF
@@ -167,7 +161,8 @@ export const toolsRegistry: Tool[] = [
     path: "/tools/pdf-to-word",
     isFunctional: true,
     tagline: "Export text to DOCX format.",
-    instructions: "Upload a PDF and extract text structures directly into a clean Word document (.docx)."
+    instructions: "Upload a PDF and extract text structures directly into a clean Word document (.docx).",
+    isComingSoon: true
   },
   {
     id: "pdf-to-ppt",
@@ -178,7 +173,8 @@ export const toolsRegistry: Tool[] = [
     path: "/tools/pdf-to-ppt",
     isFunctional: true,
     tagline: "Convert PDF slides to PPTX.",
-    instructions: "Convert your PDF pages into slides using my offline presentation builder."
+    instructions: "Convert your PDF pages into slides using my offline presentation builder.",
+    isComingSoon: true
   },
   {
     id: "pdf-to-excel",
@@ -189,18 +185,8 @@ export const toolsRegistry: Tool[] = [
     path: "/tools/pdf-to-excel",
     isFunctional: true,
     tagline: "Extract tables to spreadsheet.",
-    instructions: "Upload a PDF containing tables and structure them directly into an Excel worksheet."
-  },
-  {
-    id: "pdf-to-pdfa",
-    name: "PDF → PDF/A",
-    description: "Convert standard PDF files to PDF/A format for long-term archiving.",
-    category: CATEGORIES.CONVERT_FROM,
-    iconName: "ShieldCheck",
-    path: "/tools/pdf-to-pdfa",
-    isFunctional: true,
-    tagline: "Convert to standardized PDF/A.",
-    instructions: "Inject PDF/A profiles and archiving metadata into your PDF container."
+    instructions: "Upload a PDF containing tables and structure them directly into an Excel worksheet.",
+    isComingSoon: true
   },
 
   // Edit PDF
@@ -273,37 +259,50 @@ export const toolsRegistry: Tool[] = [
     tagline: "Password-encrypt PDF files.",
     instructions: "Provide passwords to encrypt your PDF with modern AES standards directly in-browser."
   },
+
+  // PDF Intelligence
   {
-    id: "sign-pdf",
-    name: "Sign PDF",
-    description: "Draw, upload, or type your signature and place it securely onto PDF pages.",
-    category: CATEGORIES.SECURITY,
-    iconName: "Signature",
-    path: "/tools/sign-pdf",
+    id: "ai-pdf-summarizer",
+    name: "Ai PDF Summarizer",
+    description: "Summarize text content, sections, and tables inside your PDF document using AI models.",
+    category: CATEGORIES.INTELLIGENCE,
+    iconName: "Brain",
+    path: "/tools/ai-pdf-summarizer",
     isFunctional: true,
-    tagline: "Electronically sign PDF pages.",
-    instructions: "Draw your signature on my canvas pad, place it on any page, and save the PDF."
+    tagline: "Summarize PDF documents locally.",
+    instructions: "Upload your PDF file. The browser intelligence parser extracts content and returns a summarized brief."
   },
   {
-    id: "redact-pdf",
-    name: "Redact PDF",
-    description: "Overlay black blocks to permanently blackout sensitive information.",
-    category: CATEGORIES.SECURITY,
-    iconName: "EyeOff",
-    path: "/tools/redact-pdf",
+    id: "ai-pdf-translator",
+    name: "Ai PDF Translator",
+    description: "Translate multi-language text runs and documents in your PDF cleanly using local AI.",
+    category: CATEGORIES.INTELLIGENCE,
+    iconName: "Languages",
+    path: "/tools/ai-pdf-translator",
     isFunctional: true,
-    tagline: "Blackout sensitive document data.",
-    instructions: "Draw blackout boxes over sensitive areas to wipe text from the PDF page streams."
+    tagline: "Translate PDF documents locally.",
+    instructions: "Upload a PDF, select target language, and generate translated output in seconds."
   },
   {
-    id: "compare-pdf",
-    name: "Compare PDF",
-    description: "Compare two PDF documents side-by-side to review revisions and differences.",
-    category: CATEGORIES.SECURITY,
-    iconName: "Columns",
-    path: "/tools/compare-pdf",
+    id: "ai-pdf-to-markdown",
+    name: "Ai PDF → Markdown",
+    description: "Convert PDF structures, page elements, and tables into clean formatted Markdown code.",
+    category: CATEGORIES.INTELLIGENCE,
+    iconName: "FileCode",
+    path: "/tools/ai-pdf-to-markdown",
     isFunctional: true,
-    tagline: "Compare PDFs side-by-side.",
-    instructions: "Upload two versions of a PDF to display them side-by-side for review."
-  }
+    tagline: "Export PDF layout to Markdown syntax.",
+    instructions: "Upload a PDF to parse titles, headings, and lists directly to markdown."
+  },
+  {
+    id: "ai-pdf-to-json",
+    name: "Ai PDF → JSON",
+    description: "Extract text paragraphs, schema structures, and data arrays from a PDF into JSON structures.",
+    category: CATEGORIES.INTELLIGENCE,
+    iconName: "Binary",
+    path: "/tools/ai-pdf-to-json",
+    isFunctional: true,
+    tagline: "Unpack PDF properties into JSON schema.",
+    instructions: "Upload a PDF containing layout nodes to compile them into standard JSON data properties."
+  },
 ];
