@@ -58,6 +58,7 @@ export const AiToolWorkspace = ({ tool }: AiToolWorkspaceProps) => {
 
   // Tool Specific configuration
   const [targetLanguage, setTargetLanguage] = useState("Spanish");
+  const [markdownViewMode, setMarkdownViewMode] = useState<"preview" | "raw">("preview");
 
   // Detect AI Backend on Mount
   useEffect(() => {
@@ -177,9 +178,9 @@ export const AiToolWorkspace = ({ tool }: AiToolWorkspaceProps) => {
       } else if (tool.id === "ai-pdf-translator") {
         systemPrompt = `You are a professional multi-lingual translator. Translate the provided document text into ${targetLanguage}. Maintain the formatting, headers, paragraphs, and list items. Respond ONLY with the translated text in ${targetLanguage}.`;
       } else if (tool.id === "ai-pdf-to-markdown") {
-        systemPrompt = "You are a clean code parser. Convert the raw text layout extracted from the PDF into properly structured, readable Markdown formatting. Use headers (#, ##, etc.), lists (-), tables, and bold/italic styling where appropriate to align with original structural intentions. Output ONLY clean markdown syntax.";
+        systemPrompt = "You are a precise, exhaustive document converter. Translate every single page and piece of content from the provided PDF text into clean, structured Markdown formatting. Do not omit, truncate, summarize, or skip any sections, tables, headers, lists, or text details. You must output the entire text structure page-by-page. Use headers (#, ##, etc.), bullet lists (-), and tables where appropriate. Output ONLY clean markdown syntax, without conversational prefaces or trailing comments.";
       } else if (tool.id === "ai-pdf-to-json") {
-        systemPrompt = "You are a data extraction utility. Unpack the text extracted from the PDF and parse it into a standard JSON schema reflecting key facts, metrics, tables, entities (names, organizations, dates), and general document metadata. Respond ONLY with raw, valid JSON. Do not include markdown code block backticks (`), explanations, or trailing commentary.";
+        systemPrompt = "You are a precise, exhaustive data extraction utility. Translate every single page and piece of content from the provided PDF text into a highly structured JSON document. Do not summarize, skip, or omit any sections, statistics, tables, lists, or text details. Organize the JSON structure to comprehensively capture all keys, metrics, headers, and values. Respond ONLY with raw, valid JSON. Do not include markdown code block backticks (`), explanations, or trailing commentary.";
       }
 
       // 3. Inference call
@@ -269,14 +270,26 @@ export const AiToolWorkspace = ({ tool }: AiToolWorkspaceProps) => {
     return cleanedLines.join("\n");
   };
 
-  const handleDownloadAs = async (format: "txt" | "md" | "pdf") => {
+  const handleDownloadAs = async (format: "txt" | "md" | "pdf" | "json") => {
     let type = "text/plain";
     let extension = format;
     let contentBlob: Blob;
 
-    const cleanText = format !== "md" && tool.id !== "ai-pdf-to-json" 
-      ? stripMarkdownToCleanText(resultText) 
-      : resultText;
+    let cleanText = resultText;
+    if (format === "json" || tool.id === "ai-pdf-to-json") {
+      let clean = resultText.trim();
+      if (clean.startsWith("```json")) clean = clean.slice(7);
+      else if (clean.startsWith("```")) clean = clean.slice(3);
+      if (clean.endsWith("```")) clean = clean.slice(0, -3);
+      clean = clean.trim();
+      try {
+        cleanText = JSON.stringify(JSON.parse(clean), null, 2);
+      } catch {
+        cleanText = clean;
+      }
+    } else if (format !== "md") {
+      cleanText = stripMarkdownToCleanText(resultText);
+    }
 
     if (format === "pdf") {
       const targetFileKey = activeFileKey;
@@ -353,6 +366,8 @@ export const AiToolWorkspace = ({ tool }: AiToolWorkspaceProps) => {
     } else {
       if (format === "md") {
         type = "text/markdown";
+      } else if (format === "json") {
+        type = "application/json";
       }
       contentBlob = new Blob([cleanText], { type });
     }
@@ -702,6 +717,7 @@ export const AiToolWorkspace = ({ tool }: AiToolWorkspaceProps) => {
                     setProcessingMap({});
                     setStatusMap({});
                     setProgressMap({});
+                    setMarkdownViewMode("preview");
                   }}
                   className="p-1 rounded bg-white/5 hover:bg-white/10 text-text-secondary hover:text-white cursor-pointer transition-all"
                   title="Upload New Files"
@@ -717,6 +733,7 @@ export const AiToolWorkspace = ({ tool }: AiToolWorkspaceProps) => {
                   setProcessingMap({});
                   setStatusMap({});
                   setProgressMap({});
+                  setMarkdownViewMode("preview");
                 }}
                 className="text-[10px] text-rose-400 hover:text-rose-300 font-bold uppercase cursor-pointer"
               >
@@ -864,10 +881,35 @@ export const AiToolWorkspace = ({ tool }: AiToolWorkspaceProps) => {
                   >
                     {/* Action Bar */}
                     <div className="flex items-center justify-between shrink-0">
-                      <span className="text-[10px] font-bold text-accent uppercase tracking-wider flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                        Inference Complete
-                      </span>
+                      {tool.id === "ai-pdf-to-markdown" ? (
+                        <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-lg p-0.5 select-none">
+                          <button
+                            onClick={() => setMarkdownViewMode("preview")}
+                            className={`px-3 py-1.5 rounded-md text-[10px] font-bold uppercase transition-all cursor-pointer ${
+                              markdownViewMode === "preview"
+                                ? "bg-accent text-black"
+                                : "text-text-secondary hover:text-white"
+                            }`}
+                          >
+                            Preview
+                          </button>
+                          <button
+                            onClick={() => setMarkdownViewMode("raw")}
+                            className={`px-3 py-1.5 rounded-md text-[10px] font-bold uppercase transition-all cursor-pointer ${
+                              markdownViewMode === "raw"
+                                ? "bg-accent text-black"
+                                : "text-text-secondary hover:text-white"
+                            }`}
+                          >
+                            Raw Markdown
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[10px] font-bold text-accent uppercase tracking-wider flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                          Inference Complete
+                        </span>
+                      )}
 
                       <div className="flex gap-2">
                         {/* Copy */}
@@ -885,34 +927,50 @@ export const AiToolWorkspace = ({ tool }: AiToolWorkspaceProps) => {
                             </>
                           )}
                         </button>
-                        {/* Download Options */}
-                        <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-lg px-2.5 py-1 text-[10px] text-white">
-                          <Download className="w-3.5 h-3.5 text-text-secondary mr-1 shrink-0" />
-                          <span className="text-[9px] uppercase font-bold text-text-secondary mr-2 select-none">Download:</span>
-                          <button
-                            onClick={() => handleDownloadAs("txt")}
-                            className="px-2 py-0.5 hover:bg-white/10 rounded text-[9px] font-bold text-white hover:text-accent uppercase transition-all cursor-pointer border border-transparent hover:border-white/5"
-                            title="Download as TXT"
-                          >
-                            TXT
-                          </button>
-                          <span className="text-white/10 text-[9px] select-none">|</span>
+                        {/* Download MD/JSON only or Full selector */}
+                        {tool.id === "ai-pdf-to-markdown" ? (
                           <button
                             onClick={() => handleDownloadAs("md")}
-                            className="px-2 py-0.5 hover:bg-white/10 rounded text-[9px] font-bold text-white hover:text-accent uppercase transition-all cursor-pointer border border-transparent hover:border-white/5"
-                            title="Download as MD"
+                            className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-[10px] font-bold uppercase text-white hover:text-accent flex items-center gap-1.5 transition-all cursor-pointer"
                           >
-                            MD
+                            <Download className="w-3 h-3" /> Download MD
                           </button>
-                          <span className="text-white/10 text-[9px] select-none">|</span>
+                        ) : tool.id === "ai-pdf-to-json" ? (
                           <button
-                            onClick={() => handleDownloadAs("pdf")}
-                            className="px-2 py-0.5 hover:bg-white/10 rounded text-[9px] font-bold text-white hover:text-accent uppercase transition-all cursor-pointer border border-transparent hover:border-white/5"
-                            title="Download as PDF"
+                            onClick={() => handleDownloadAs("json")}
+                            className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-[10px] font-bold uppercase text-white hover:text-accent flex items-center gap-1.5 transition-all cursor-pointer"
                           >
-                            PDF
+                            <Download className="w-3 h-3" /> Download JSON
                           </button>
-                        </div>
+                        ) : (
+                          <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-lg px-2.5 py-1 text-[10px] text-white">
+                            <Download className="w-3.5 h-3.5 text-text-secondary mr-1 shrink-0" />
+                            <span className="text-[9px] uppercase font-bold text-text-secondary mr-2 select-none">Download:</span>
+                            <button
+                              onClick={() => handleDownloadAs("txt")}
+                              className="px-2 py-0.5 hover:bg-white/10 rounded text-[9px] font-bold text-white hover:text-accent uppercase transition-all cursor-pointer border border-transparent hover:border-white/5"
+                              title="Download as TXT"
+                            >
+                              TXT
+                            </button>
+                            <span className="text-white/10 text-[9px] select-none">|</span>
+                            <button
+                              onClick={() => handleDownloadAs("md")}
+                              className="px-2 py-0.5 hover:bg-white/10 rounded text-[9px] font-bold text-white hover:text-accent uppercase transition-all cursor-pointer border border-transparent hover:border-white/5"
+                              title="Download as MD"
+                            >
+                              MD
+                            </button>
+                            <span className="text-white/10 text-[9px] select-none">|</span>
+                            <button
+                              onClick={() => handleDownloadAs("pdf")}
+                              className="px-2 py-0.5 hover:bg-white/10 rounded text-[9px] font-bold text-white hover:text-accent uppercase transition-all cursor-pointer border border-transparent hover:border-white/5"
+                              title="Download as PDF"
+                            >
+                              PDF
+                            </button>
+                          </div>
+                        )}
                         {/* Re-Summarize */}
                         <button
                           onClick={handleProcess}
@@ -926,6 +984,10 @@ export const AiToolWorkspace = ({ tool }: AiToolWorkspaceProps) => {
                     {/* Output Viewer Area */}
                     <div className="flex-grow w-full overflow-y-auto bg-black/40 border border-white/5 rounded-2xl p-6 relative select-text text-left">
                       {tool.id === "ai-pdf-to-json" ? (
+                        <pre className="text-xs text-white/90 font-mono whitespace-pre-wrap leading-relaxed">
+                          {resultText}
+                        </pre>
+                      ) : tool.id === "ai-pdf-to-markdown" && markdownViewMode === "raw" ? (
                         <pre className="text-xs text-white/90 font-mono whitespace-pre-wrap leading-relaxed">
                           {resultText}
                         </pre>
