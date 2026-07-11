@@ -167,4 +167,59 @@ export async function runInference(
   throw new Error("No AI backend available.");
 }
 
+/** Direct text generation inference via Ollama or WebLLM */
+export async function runDirectInference(
+  systemPrompt: string,
+  userMessage: string,
+  backend: BackendType,
+  onWebLLMProgress?: (progress: string) => void
+): Promise<string> {
+  if (backend === "ollama") {
+    const res = await fetch(`${OLLAMA_BASE}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: OLLAMA_MODEL,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage },
+        ],
+        stream: false,
+        options: {
+          temperature: 0.2,
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(`Ollama responded with error: ${err}`);
+    }
+
+    const data = await res.json();
+    return data.message.content;
+  } else if (backend === "webllm") {
+    const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
+    const modelId = "Llama-3.2-3B-Instruct-q4f16_1-MLC";
+
+    const engine = await CreateMLCEngine(modelId, {
+      initProgressCallback: (info) => {
+        onWebLLMProgress?.(info.text);
+      },
+    });
+
+    const reply = await engine.chat.completions.create({
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userMessage },
+      ],
+      temperature: 0.2,
+      max_tokens: 2048,
+    });
+
+    return reply.choices[0].message.content ?? "";
+  }
+  throw new Error("No AI backend available.");
+}
+
 export { buildSystemPrompt };

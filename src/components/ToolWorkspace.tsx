@@ -7,11 +7,12 @@ import {
   ArrowLeft, ArrowRight, Terminal, Trash2, RotateCw, Plus, ShieldCheck, 
   Grid, Play, Lock, AlertTriangle, Eye, EyeOff, Camera, Edit3, X, ImageIcon
 } from "lucide-react";
-import { Tool } from "@/utils/toolsRegistry";
+import { Tool, CATEGORIES } from "@/utils/toolsRegistry";
 import { DynamicIcon } from "./DynamicIcon";
 import * as pdfEngine from "@/utils/pdfTools";
 import { motion, AnimatePresence } from "framer-motion";
 import JSZip from "jszip";
+import { AiToolWorkspace } from "./AiToolWorkspace";
 
 // Colour palette for range groups in Custom Pages mode
 const RANGE_COLORS = [
@@ -82,6 +83,11 @@ interface ToolWorkspaceProps {
 
 export const ToolWorkspace = ({ tool }: ToolWorkspaceProps) => {
   const router = useRouter();
+
+  const isAiTool = tool.category === CATEGORIES.INTELLIGENCE;
+  if (isAiTool) {
+    return <AiToolWorkspace tool={tool} />;
+  }
   
   // File States
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
