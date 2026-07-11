@@ -2,11 +2,13 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { ChevronDown, Terminal, Star, Sparkles } from "lucide-react";
+import { ChevronDown, Terminal, Star, Sparkles, HelpCircle, Bug } from "lucide-react";
 import { toolsRegistry, CATEGORIES } from "@/utils/toolsRegistry";
+import BugReportModal from "./BugReportModal";
 
 export const Navbar = () => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isBugFormOpen, setIsBugFormOpen] = useState(false);
   const [starredIds, setStarredIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export const Navbar = () => {
                 onMouseEnter={() => setIsDropdownOpen(true)}
                 className="flex items-center space-x-1.5 text-xs font-mono text-white hover:text-accent transition-colors duration-150 h-full cursor-pointer py-4"
               >
-                <span>Tools</span>
+                <span>All Tools</span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isDropdownOpen ? "rotate-180" : ""}`} />
               </div>
             ) : (
@@ -83,7 +85,7 @@ export const Navbar = () => {
                 onMouseEnter={() => setIsDropdownOpen(true)}
                 className="flex items-center space-x-1.5 text-xs font-mono text-white hover:text-accent transition-colors duration-150 h-full cursor-pointer py-4"
               >
-                <span>Tools</span>
+                <span>All Tools</span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isDropdownOpen ? "rotate-180" : ""}`} />
               </div>
             )}
@@ -131,12 +133,22 @@ export const Navbar = () => {
               `}</style>
             </Link>
 
-            <Link href="/#why-local" className="text-xs font-mono text-white hover:text-accent transition-colors duration-150">
-              Why Local
-            </Link>
-            <Link href="/#faq" className="text-xs font-mono text-white hover:text-accent transition-colors duration-150">
-              FAQ
-            </Link>
+            <div className="flex items-center space-x-3">
+              <Link 
+                href="/#faq" 
+                className="text-white hover:text-accent transition-colors duration-150 flex items-center justify-center p-1.5 hover:bg-white/5 rounded-lg transition-all"
+                title="FAQ"
+              >
+                <HelpCircle className="w-4.5 h-4.5" />
+              </Link>
+              <button
+                onClick={() => setIsBugFormOpen(true)}
+                className="text-white hover:text-accent transition-colors duration-150 flex items-center justify-center p-1.5 hover:bg-white/5 rounded-lg transition-all cursor-pointer bg-transparent border-0"
+                title="Report Bug"
+              >
+                <Bug className="w-4.5 h-4.5" />
+              </button>
+            </div>
           </div>
 
           {/* Hover mega-dropdown box - Full Browser Width (98% opacity) */}
@@ -211,6 +223,7 @@ export const Navbar = () => {
 
         </div>
       </header>
+      <BugReportModal isOpen={isBugFormOpen} onClose={() => setIsBugFormOpen(false)} />
     </>
   );
 };
